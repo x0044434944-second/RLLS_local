@@ -1,0 +1,706 @@
+{
+  "asset": "Assets/Model/Idle (1).fbx",
+  "totalTransforms": 68,
+  "skeletonTransforms": 65,
+  "deformBoneCount": 52,
+  "missingMajorBones": [],
+  "majorBones": [
+    {
+      "name": "mixamorig:Hips",
+      "parent": "Idle (1)",
+      "posePosition": [
+        -0.00229455484,
+        0.9286258,
+        -0.01037536
+      ],
+      "bindPosition": [
+        6.923073E-08,
+        0.9979195,
+        4.917381E-07
+      ],
+      "bindRotation": [
+        7.24523053E-10,
+        1.3853421E-06,
+        -4.39038522E-05,
+        1.0
+      ],
+      "currentRotation": [
+        -0.0364823677,
+        0.367099136,
+        0.0132880658,
+        0.9293711
+      ]
+    },
+    {
+      "name": "mixamorig:Spine",
+      "parent": "mixamorig:Hips",
+      "posePosition": [
+        -0.0157725941,
+        1.02660918,
+        -0.0250632968
+      ],
+      "bindPosition": [
+        1.32182308E-07,
+        1.09715378,
+        -0.012272845
+      ],
+      "bindRotation": [
+        -0.0607302263,
+        4.04709954E-06,
+        -4.985939E-05,
+        0.9981542
+      ],
+      "currentRotation": [
+        -0.0432417467,
+        0.329029918,
+        0.0241896622,
+        0.943018734
+      ]
+    },
+    {
+      "name": "mixamorig:Spine1",
+      "parent": "mixamorig:Spine",
+      "posePosition": [
+        -0.0244634431,
+        1.143353,
+        -0.0327638537
+      ],
+      "bindPosition": [
+        1.17592117E-05,
+        1.21360838,
+        -0.0264962353
+      ],
+      "bindRotation": [
+        -0.0605345,
+        4.62972048E-06,
+        -4.05636674E-05,
+        0.998166144
+      ],
+      "currentRotation": [
+        0.0570549667,
+        0.2510724,
+        0.00250700535,
+        0.9662821
+      ]
+    },
+    {
+      "name": "mixamorig:Spine2",
+      "parent": "mixamorig:Spine1",
+      "posePosition": [
+        -0.02125958,
+        1.27706337,
+        -0.0177543852
+      ],
+      "bindPosition": [
+        2.2651182E-05,
+        1.34721053,
+        -0.04276103
+      ],
+      "bindRotation": [
+        -0.002827699,
+        -1.1059376E-07,
+        -4.390027E-05,
+        0.999996
+      ],
+      "currentRotation": [
+        0.212080434,
+        0.167425454,
+        -0.0288768541,
+        0.9623706
+      ]
+    },
+    {
+      "name": "mixamorig:Neck",
+      "parent": "mixamorig:Spine2",
+      "posePosition": [
+        0.000486219767,
+        1.40990353,
+        0.0496330634
+      ],
+      "bindPosition": [
+        3.55540469E-05,
+        1.49753523,
+        -0.0348318554
+      ],
+      "bindRotation": [
+        -1.16405054E-08,
+        -2.561137E-07,
+        -4.3906035E-05,
+        1.0
+      ],
+      "currentRotation": [
+        0.178471237,
+        0.179456681,
+        -0.0227556936,
+        0.967173934
+      ]
+    },
+    {
+      "name": "mixamorig:Head",
+      "parent": "mixamorig:Neck",
+      "posePosition": [
+        0.0222944543,
+        1.49533439,
+        0.111822091
+      ],
+      "bindPosition": [
+        4.454704E-05,
+        1.60075378,
+        -0.00340756029
+      ],
+      "bindRotation": [
+        -1.74622663E-08,
+        -2.48473469E-07,
+        -4.39072246E-05,
+        1.0
+      ],
+      "currentRotation": [
+        0.121006705,
+        0.00414377451,
+        -0.0316202268,
+        0.992139339
+      ]
+    },
+    {
+      "name": "mixamorig:LeftShoulder",
+      "parent": "mixamorig:Spine2",
+      "posePosition": [
+        -0.06491783,
+        1.35567689,
+        0.0454260558
+      ],
+      "bindPosition": [
+        -0.06102768,
+        1.4383198,
+        -0.0357052833
+      ],
+      "bindRotation": [
+        0.45256573,
+        -0.5433087,
+        0.552658141,
+        0.441099763
+      ],
+      "currentRotation": [
+        0.6446887,
+        -0.5665017,
+        0.344941676,
+        0.3800892
+      ]
+    },
+    {
+      "name": "mixamorig:LeftArm",
+      "parent": "mixamorig:LeftShoulder",
+      "posePosition": [
+        -0.193191066,
+        1.3467325,
+        0.0582524762
+      ],
+      "bindPosition": [
+        -0.18757835,
+        1.43567181,
+        -0.06171464
+      ],
+      "bindRotation": [
+        0.499977857,
+        -0.5000222,
+        0.499977738,
+        0.500022352
+      ],
+      "currentRotation": [
+        0.7940424,
+        -0.184474111,
+        0.575612,
+        0.06431931
+      ]
+    },
+    {
+      "name": "mixamorig:LeftForeArm",
+      "parent": "mixamorig:LeftArm",
+      "posePosition": [
+        -0.293768,
+        1.09360516,
+        0.0280452427
+      ],
+      "bindPosition": [
+        -0.461625159,
+        1.4356966,
+        -0.0617148168
+      ],
+      "bindRotation": [
+        0.499977946,
+        -0.5000222,
+        0.4999777,
+        0.5000223
+      ],
+      "currentRotation": [
+        0.8317078,
+        0.1423668,
+        0.4508985,
+        0.291006655
+      ]
+    },
+    {
+      "name": "mixamorig:LeftHand",
+      "parent": "mixamorig:LeftForeArm",
+      "posePosition": [
+        -0.300841063,
+        0.8754251,
+        0.197170272
+      ],
+      "bindPosition": [
+        -0.737769663,
+        1.43572068,
+        -0.0617145337
+      ],
+      "bindRotation": [
+        0.499977827,
+        -0.5000222,
+        0.4999777,
+        0.5000223
+      ],
+      "currentRotation": [
+        0.8258444,
+        0.0374620855,
+        0.3425976,
+        0.446323574
+      ]
+    },
+    {
+      "name": "mixamorig:RightShoulder",
+      "parent": "mixamorig:Spine2",
+      "posePosition": [
+        0.05014778,
+        1.35756242,
+        0.004579125
+      ],
+      "bindPosition": [
+        0.0610875152,
+        1.43831,
+        -0.03570515
+      ],
+      "bindRotation": [
+        -0.452616155,
+        -0.5432667,
+        0.552697659,
+        -0.441050261
+      ],
+      "currentRotation": [
+        0.543557763,
+        0.628166556,
+        -0.521105766,
+        0.1959611
+      ]
+    },
+    {
+      "name": "mixamorig:RightArm",
+      "parent": "mixamorig:RightShoulder",
+      "posePosition": [
+        0.1647843,
+        1.340245,
+        -0.0524921566
+      ],
+      "bindPosition": [
+        0.1876379,
+        1.43563879,
+        -0.0617139861
+      ],
+      "bindRotation": [
+        0.5000219,
+        0.4999782,
+        -0.5000216,
+        0.499978453
+      ],
+      "currentRotation": [
+        0.47816,
+        0.332284778,
+        -0.8045521,
+        -0.116816983
+      ]
+    },
+    {
+      "name": "mixamorig:RightForeArm",
+      "parent": "mixamorig:RightArm",
+      "posePosition": [
+        0.20035553,
+        1.13419425,
+        -0.229634687
+      ],
+      "bindPosition": [
+        0.461684674,
+        1.43561506,
+        -0.06171397
+      ],
+      "bindRotation": [
+        0.5000218,
+        0.499978244,
+        -0.5000215,
+        0.499978542
+      ],
+      "currentRotation": [
+        0.5362794,
+        0.105079293,
+        -0.8202986,
+        0.168740749
+      ]
+    },
+    {
+      "name": "mixamorig:RightHand",
+      "parent": "mixamorig:RightForeArm",
+      "posePosition": [
+        0.307924569,
+        0.8798734,
+        -0.227261916
+      ],
+      "bindPosition": [
+        0.7378293,
+        1.435591,
+        -0.061713662
+      ],
+      "bindRotation": [
+        0.5000218,
+        0.499978244,
+        -0.5000215,
+        0.499978483
+      ],
+      "currentRotation": [
+        0.6109509,
+        -0.0271834023,
+        -0.7691582,
+        0.1854619
+      ]
+    },
+    {
+      "name": "mixamorig:LeftUpLeg",
+      "parent": "mixamorig:Hips",
+      "posePosition": [
+        -0.06586017,
+        0.862402,
+        0.0554308
+      ],
+      "bindPosition": [
+        -0.09124452,
+        0.931355536,
+        -0.000553349149
+      ],
+      "bindRotation": [
+        -1.91277777E-05,
+        -0.006350177,
+        0.9999753,
+        0.00301354984
+      ],
+      "currentRotation": [
+        0.2750838,
+        0.2769509,
+        0.920659363,
+        0.003670223
+      ]
+    },
+    {
+      "name": "mixamorig:LeftLeg",
+      "parent": "mixamorig:LeftUpLeg",
+      "posePosition": [
+        -0.00674279,
+        0.5186996,
+        0.263289422
+      ],
+      "bindPosition": [
+        -0.09369133,
+        0.5254013,
+        -0.00570946
+      ],
+      "bindRotation": [
+        7.11745452E-05,
+        -0.0244633164,
+        0.999696553,
+        -0.00290849782
+      ],
+      "currentRotation": [
+        0.378723562,
+        -0.04048817,
+        0.920676947,
+        0.08534215
+      ]
+    },
+    {
+      "name": "mixamorig:LeftFoot",
+      "parent": "mixamorig:LeftLeg",
+      "posePosition": [
+        -0.0858101,
+        0.105221808,
+        0.259117037
+      ],
+      "bindPosition": [
+        -0.09124463,
+        0.104922011,
+        -0.0263010468
+      ],
+      "bindRotation": [
+        0.0134601481,
+        0.519860148,
+        0.8538592,
+        0.0221079811
+      ],
+      "currentRotation": [
+        0.335134983,
+        0.490211278,
+        0.7847741,
+        -0.177502409
+      ]
+    },
+    {
+      "name": "mixamorig:LeftToeBase",
+      "parent": "mixamorig:LeftFoot",
+      "posePosition": [
+        0.009646878,
+        0.0334732533,
+        0.36137566
+      ],
+      "bindPosition": [
+        -0.0949799642,
+        0.0328365527,
+        0.113364518
+      ],
+      "bindRotation": [
+        -0.00164932245,
+        0.700788736,
+        0.7132731,
+        -0.0115788346
+      ],
+      "currentRotation": [
+        0.285718054,
+        0.65220964,
+        0.6369862,
+        -0.2953581
+      ]
+    },
+    {
+      "name": "mixamorig:RightUpLeg",
+      "parent": "mixamorig:Hips",
+      "posePosition": [
+        0.06737886,
+        0.8620372,
+        -0.06926676
+      ],
+      "bindPosition": [
+        0.09124459,
+        0.931355536,
+        -0.000553260848
+      ],
+      "bindRotation": [
+        1.90807132E-05,
+        -0.00633381726,
+        0.999975443,
+        -0.00301354169
+      ],
+      "currentRotation": [
+        0.4811995,
+        0.0137411617,
+        0.865733147,
+        -0.13698335
+      ]
+    },
+    {
+      "name": "mixamorig:RightLeg",
+      "parent": "mixamorig:RightUpLeg",
+      "posePosition": [
+        0.169042513,
+        0.4714326,
+        -0.113130517
+      ],
+      "bindPosition": [
+        0.0936914,
+        0.525401,
+        -0.00569618
+      ],
+      "bindRotation": [
+        -7.122196E-05,
+        -0.0244797021,
+        0.999696136,
+        0.00290854368
+      ],
+      "currentRotation": [
+        0.563817739,
+        -0.254424125,
+        0.7857211,
+        0.004504226
+      ]
+    },
+    {
+      "name": "mixamorig:RightFoot",
+      "parent": "mixamorig:RightLeg",
+      "posePosition": [
+        0.04528159,
+        0.104962111,
+        -0.279309541
+      ],
+      "bindPosition": [
+        0.09124465,
+        0.104922369,
+        -0.026301546
+      ],
+      "bindRotation": [
+        -0.0134601323,
+        0.519860148,
+        0.853859246,
+        -0.0221079718
+      ],
+      "currentRotation": [
+        0.489403129,
+        0.408112675,
+        0.6998103,
+        -0.322791368
+      ]
+    },
+    {
+      "name": "mixamorig:RightToeBase",
+      "parent": "mixamorig:RightFoot",
+      "posePosition": [
+        0.179111123,
+        0.0328788161,
+        -0.239179879
+      ],
+      "bindPosition": [
+        0.09498,
+        0.0328369029,
+        0.113364056
+      ],
+      "bindRotation": [
+        0.00136170408,
+        0.700801253,
+        0.7132662,
+        0.0112779792
+      ],
+      "currentRotation": [
+        0.415813684,
+        0.583241343,
+        0.5658692,
+        -0.4083145
+      ]
+    }
+  ],
+  "boneNames": [
+    "mixamorig:Hips",
+    "mixamorig:LeftUpLeg",
+    "mixamorig:LeftLeg",
+    "mixamorig:LeftFoot",
+    "mixamorig:LeftToeBase",
+    "mixamorig:LeftToe_End",
+    "mixamorig:RightUpLeg",
+    "mixamorig:RightLeg",
+    "mixamorig:RightFoot",
+    "mixamorig:RightToeBase",
+    "mixamorig:RightToe_End",
+    "mixamorig:Spine",
+    "mixamorig:Spine1",
+    "mixamorig:Spine2",
+    "mixamorig:LeftShoulder",
+    "mixamorig:LeftArm",
+    "mixamorig:LeftForeArm",
+    "mixamorig:LeftHand",
+    "mixamorig:LeftHandIndex1",
+    "mixamorig:LeftHandIndex2",
+    "mixamorig:LeftHandIndex3",
+    "mixamorig:LeftHandIndex4",
+    "mixamorig:LeftHandMiddle1",
+    "mixamorig:LeftHandMiddle2",
+    "mixamorig:LeftHandMiddle3",
+    "mixamorig:LeftHandMiddle4",
+    "mixamorig:LeftHandPinky1",
+    "mixamorig:LeftHandPinky2",
+    "mixamorig:LeftHandPinky3",
+    "mixamorig:LeftHandPinky4",
+    "mixamorig:LeftHandRing1",
+    "mixamorig:LeftHandRing2",
+    "mixamorig:LeftHandRing3",
+    "mixamorig:LeftHandRing4",
+    "mixamorig:LeftHandThumb1",
+    "mixamorig:LeftHandThumb2",
+    "mixamorig:LeftHandThumb3",
+    "mixamorig:LeftHandThumb4",
+    "mixamorig:Neck",
+    "mixamorig:Head",
+    "mixamorig:HeadTop_End",
+    "mixamorig:RightShoulder",
+    "mixamorig:RightArm",
+    "mixamorig:RightForeArm",
+    "mixamorig:RightHand",
+    "mixamorig:RightHandIndex1",
+    "mixamorig:RightHandIndex2",
+    "mixamorig:RightHandIndex3",
+    "mixamorig:RightHandIndex4",
+    "mixamorig:RightHandMiddle1",
+    "mixamorig:RightHandMiddle2",
+    "mixamorig:RightHandMiddle3",
+    "mixamorig:RightHandMiddle4",
+    "mixamorig:RightHandPinky1",
+    "mixamorig:RightHandPinky2",
+    "mixamorig:RightHandPinky3",
+    "mixamorig:RightHandPinky4",
+    "mixamorig:RightHandRing1",
+    "mixamorig:RightHandRing2",
+    "mixamorig:RightHandRing3",
+    "mixamorig:RightHandRing4",
+    "mixamorig:RightHandThumb1",
+    "mixamorig:RightHandThumb2",
+    "mixamorig:RightHandThumb3",
+    "mixamorig:RightHandThumb4"
+  ],
+  "nonUnitScale": [],
+  "animationType": "Generic",
+  "globalScale": 1.0,
+  "fileScale": 0.01,
+  "optimizeGameObjects": false,
+  "clips": [
+    {
+      "name": "mixamo.com",
+      "length": 1.95,
+      "frameRate": 60.0,
+      "looping": false,
+      "loopTime": false,
+      "animatedPaths": 52
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Alpha_Joints",
+      "vertices": 12473,
+      "materials": [
+        "Alpha_Joints_MAT"
+      ],
+      "localBounds": [
+        0.9091219,
+        1.553622,
+        0.5564879
+      ]
+    },
+    {
+      "name": "Alpha_Surface",
+      "vertices": 22914,
+      "materials": [
+        "Alpha_Body_MAT"
+      ],
+      "localBounds": [
+        0.9444155,
+        1.80702209,
+        0.70157516
+      ]
+    }
+  ],
+  "instance": {
+    "root": "Idle (1)",
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "rigidbodies": 0,
+    "colliders": 0,
+    "joints": 0,
+    "agents": 0,
+    "animators": []
+  },
+  "scene": {
+    "path": "Assets/Scenes/SampleScene.unity",
+    "dirty": true
+  }
+}

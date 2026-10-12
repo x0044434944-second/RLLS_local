@@ -1,0 +1,27 @@
+if (EditorApplication.isPlayingOrWillChangePlaymode)
+    throw new System.InvalidOperationException("The validation scene requires Edit Mode.");
+var scene = UnityEngine.SceneManagement.SceneManager.GetSceneByPath("Assets/__MLAgentsValidation/Smoke.unity");
+if (!scene.IsValid() || !scene.isLoaded)
+{
+    scene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(
+        UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,
+        UnityEditor.SceneManagement.NewSceneMode.Additive);
+    for (int i = 0; i < 8; i++)
+    {
+        var go = new GameObject("SmokeAgent" + i);
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, scene);
+        var behavior = go.AddComponent<Unity.MLAgents.Policies.BehaviorParameters>();
+        behavior.BehaviorName = "IsolationSmoke";
+        behavior.BrainParameters.VectorObservationSize = 2;
+        behavior.BrainParameters.NumStackedVectorObservations = 1;
+        behavior.BrainParameters.ActionSpec = Unity.MLAgents.Actuators.ActionSpec.MakeContinuous(1);
+        var agent = go.AddComponent<Project.MLAgentsValidation.IsolationSmokeAgent>();
+        agent.MaxStep = 32;
+        var requester = go.AddComponent<Unity.MLAgents.DecisionRequester>();
+        requester.DecisionPeriod = 1;
+        requester.TakeActionsBetweenDecisions = true;
+    }
+    UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, "Assets/__MLAgentsValidation/Smoke.unity");
+}
+UnityEngine.SceneManagement.SceneManager.SetActiveScene(scene);
+return new { validationScene = scene.path, agentCount = 8 };

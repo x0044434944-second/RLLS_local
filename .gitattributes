@@ -1,0 +1,9 @@
+* text=auto
+
+# Archived validation records include SHA-256 checksums of exact file bytes.
+TrainingArtifacts/** -text
+
+# Keep model and checkpoint bytes intact on every platform.
+*.fbx binary
+*.onnx binary
+*.pt binary

@@ -107,3 +107,20 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Project-local environments, runtime state and client settings
+/.unity-mcp/
+/.mlagents/
+/.venv-mlagents/
+/.codex/
+/.vscode/
+/results/
+**/__pycache__/
+
+# Generated validation assets and ML-Agents timing reports
+/Assets/__MLAgentsValidation/
+/Assets/__MLAgentsValidation.meta
+/Assets/__HumanoidInferenceValidation/
+/Assets/__HumanoidInferenceValidation.meta
+/Assets/ML-Agents/
+/Assets/ML-Agents.meta

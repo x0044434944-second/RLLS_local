@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/Unity-Technologies/ml-agents.git",
+  "commit": "04653e822b9fbca2e276f20ce80e07afe318aa85",
+  "unity_package": "2.0.2",
+  "python_package": "0.26.0",
+  "torch": "2.13.0+cu130",
+  "python": "3.12",
+  "training_port": 5015
+}

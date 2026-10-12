@@ -1,0 +1,406 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 059ec05cff2801e469563416e33054fc, type: 3}
+  m_Name: HumanoidDefinition
+  m_EditorClassIdentifier: 
+  schemaVersion: physical-humanoid-v1
+  bodies:
+  - name: Pelvis
+    boneName: mixamorig:Hips
+    parent: -1
+    bindPosition: {x: 0.00000006923073, y: 0.9979195, z: 0.0000004917381}
+    boneBindRotation: {x: 7.2452305e-10, y: 0.0000013853421, z: -0.000043903852, w: 1}
+    mass: 11
+    shape: 1
+    colliderCenter: {x: 0, y: -0.012, z: 0}
+    colliderSize: {x: 0.245, y: 0.18, z: 0.19}
+    colliderRotation: {x: 0, y: 0, z: 0, w: 1}
+    radius: 0.05
+    height: 0.2
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: 0, y: 0, z: 0}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 0, y: 0, z: 0}
+    minimumAngles: {x: -25, y: -25, z: -20}
+    maximumAngles: {x: 25, y: 25, z: 20}
+    stiffness: 500
+    damping: 40
+    maximumTorque: 150
+    foot: 0
+    hand: 0
+  - name: Abdomen
+    boneName: mixamorig:Spine
+    parent: 0
+    bindPosition: {x: 0.00000013218232, y: 1.0971538, z: -0.012272845}
+    boneBindRotation: {x: -0.060730226, y: 0.0000040470995, z: -0.00004985939, w: 0.9981542}
+    mass: 10
+    shape: 1
+    colliderCenter: {x: 0, y: 0.085, z: 0.015}
+    colliderSize: {x: 0.22, y: 0.19, z: 0.18}
+    colliderRotation: {x: 0, y: 0, z: 0, w: 1}
+    radius: 0.05
+    height: 0.2
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: 0.00000006295159, y: 0.09923428, z: -0.012273337}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 1, y: 1, z: 1}
+    minimumAngles: {x: -25, y: -25, z: -20}
+    maximumAngles: {x: 25, y: 25, z: 20}
+    stiffness: 2200
+    damping: 180
+    maximumTorque: 500
+    foot: 0
+    hand: 0
+  - name: Chest
+    boneName: mixamorig:Spine2
+    parent: 1
+    bindPosition: {x: 0.000022651182, y: 1.3472105, z: -0.04276103}
+    boneBindRotation: {x: -0.0028277033, y: -0.000000110593646, z: -0.000043900272, w: 0.99999607}
+    mass: 17
+    shape: 1
+    colliderCenter: {x: 0, y: 0.075, z: 0}
+    colliderSize: {x: 0.29, y: 0.24, z: 0.18}
+    colliderRotation: {x: 0, y: 0, z: 0, w: 1}
+    radius: 0.05
+    height: 0.2
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: 0.000022519, y: 0.25005674, z: -0.030488186}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 1, y: 1, z: 1}
+    minimumAngles: {x: -25, y: -35, z: -20}
+    maximumAngles: {x: 25, y: 35, z: 20}
+    stiffness: 2200
+    damping: 180
+    maximumTorque: 500
+    foot: 0
+    hand: 0
+  - name: Head
+    boneName: mixamorig:Head
+    parent: 2
+    bindPosition: {x: 0.000044547047, y: 1.6007538, z: -0.0034075624}
+    boneBindRotation: {x: -0.000000021698954, y: -0.00000024847304, z: -0.00004390723, w: 1.0000001}
+    mass: 5
+    shape: 2
+    colliderCenter: {x: 0, y: 0.085, z: 0}
+    colliderSize: {x: 0, y: 0, z: 0}
+    colliderRotation: {x: 0, y: 0, z: 0, w: 1}
+    radius: 0.105
+    height: 0.21
+    anchor: {x: -0.000008992996, y: -0.103218555, z: -0.031424295}
+    connectedAnchor: {x: 0.000012902869, y: 0.1503247, z: 0.007929172}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 1, y: 1, z: 0}
+    minimumAngles: {x: -35, y: -65, z: 0}
+    maximumAngles: {x: 35, y: 65, z: 0}
+    stiffness: 160
+    damping: 16
+    maximumTorque: 40
+    foot: 0
+    hand: 0
+  - name: LeftUpperArm
+    boneName: mixamorig:LeftArm
+    parent: 2
+    bindPosition: {x: -0.18757837, y: 1.4356718, z: -0.061714638}
+    boneBindRotation: {x: 0.49997798, y: -0.5000223, z: 0.49997777, w: 0.5000224}
+    mass: 2.5
+    shape: 0
+    colliderCenter: {x: -0.13702345, y: 0.000012397766, z: -0.00000009126961}
+    colliderSize: {x: 0, y: 0, z: 0}
+    colliderRotation: {x: -0.0000004709737, y: 0, z: 0.70707476, w: 0.7071388}
+    radius: 0.042
+    height: 0.2740469
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: -0.18760101, y: 0.08846128, z: -0.018953606}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 1, y: 1, z: 1}
+    minimumAngles: {x: -110, y: -85, z: -100}
+    maximumAngles: {x: 110, y: 85, z: 100}
+    stiffness: 500
+    damping: 45
+    maximumTorque: 120
+    foot: 0
+    hand: 0
+  - name: LeftForearm
+    boneName: mixamorig:LeftForeArm
+    parent: 4
+    bindPosition: {x: -0.46162525, y: 1.4356966, z: -0.06171482}
+    boneBindRotation: {x: 0.49997804, y: -0.5000223, z: 0.49997777, w: 0.50002235}
+    mass: 1.5
+    shape: 0
+    colliderCenter: {x: -0.13807224, y: 0.000011980534, z: 0.00000014901161}
+    colliderSize: {x: 0, y: 0, z: 0}
+    colliderRotation: {x: 0.00000076309726, y: 0, z: 0.7070761, w: 0.70713747}
+    radius: 0.033
+    height: 0.27614447
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: -0.2740469, y: 0.000024795532, z: -0.00000018253922}
+    axis: {x: 0, y: 1, z: 0}
+    secondaryAxis: {x: 0, y: 0, z: 1}
+    activeAxes: {x: 1, y: 0, z: 0}
+    minimumAngles: {x: 0, y: 0, z: 0}
+    maximumAngles: {x: 145, y: 0, z: 0}
+    stiffness: 350
+    damping: 35
+    maximumTorque: 100
+    foot: 0
+    hand: 0
+  - name: LeftHand
+    boneName: mixamorig:LeftHand
+    parent: 5
+    bindPosition: {x: -0.7377697, y: 1.4357206, z: -0.061714523}
+    boneBindRotation: {x: 0.49997792, y: -0.50002235, z: 0.49997783, w: 0.50002235}
+    mass: 0.8
+    shape: 0
+    colliderCenter: {x: -0.07, y: -0, z: -0}
+    colliderSize: {x: 0, y: 0, z: 0}
+    colliderRotation: {x: 0, y: 0, z: 0.7071068, w: 0.7071068}
+    radius: 0.04
+    height: 0.14
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: -0.27614447, y: 0.000023961067, z: 0.00000029802322}
+    axis: {x: 0, y: 1, z: 0}
+    secondaryAxis: {x: 0, y: 0, z: 1}
+    activeAxes: {x: 1, y: 1, z: 0}
+    minimumAngles: {x: -55, y: -35, z: 0}
+    maximumAngles: {x: 55, y: 35, z: 0}
+    stiffness: 100
+    damping: 15
+    maximumTorque: 60
+    foot: 0
+    hand: 1
+  - name: RightUpperArm
+    boneName: mixamorig:RightArm
+    parent: 2
+    bindPosition: {x: 0.18763793, y: 1.4356388, z: -0.061713975}
+    boneBindRotation: {x: 0.5000219, y: 0.49997815, z: -0.5000215, w: 0.49997854}
+    mass: 2.5
+    shape: 0
+    colliderCenter: {x: 0.1370234, y: -0.000011861324, z: 0.000000011175871}
+    colliderSize: {x: 0, y: 0, z: 0}
+    colliderRotation: {x: 0.000000057675376, y: 0, z: -0.7071374, w: 0.70707625}
+    radius: 0.042
+    height: 0.2740468
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: 0.18761528, y: 0.08842826, z: -0.018952943}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 1, y: 1, z: 1}
+    minimumAngles: {x: -110, y: -85, z: -100}
+    maximumAngles: {x: 110, y: 85, z: 100}
+    stiffness: 500
+    damping: 45
+    maximumTorque: 120
+    foot: 0
+    hand: 0
+  - name: RightForearm
+    boneName: mixamorig:RightForeArm
+    parent: 7
+    bindPosition: {x: 0.46168473, y: 1.4356151, z: -0.061713953}
+    boneBindRotation: {x: 0.5000218, y: 0.49997815, z: -0.50002146, w: 0.4999786}
+    mass: 1.5
+    shape: 0
+    colliderCenter: {x: 0.1380723, y: -0.000012040138, z: 0.00000014714897}
+    colliderSize: {x: 0, y: 0, z: 0}
+    colliderRotation: {x: 0.00000075362374, y: 0, z: -0.7071376, w: 0.70707595}
+    radius: 0.033
+    height: 0.2761446
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: 0.2740468, y: -0.000023722649, z: 0.000000022351742}
+    axis: {x: 0, y: -1, z: 0}
+    secondaryAxis: {x: 0, y: 0, z: 1}
+    activeAxes: {x: 1, y: 0, z: 0}
+    minimumAngles: {x: 0, y: 0, z: 0}
+    maximumAngles: {x: 145, y: 0, z: 0}
+    stiffness: 350
+    damping: 35
+    maximumTorque: 100
+    foot: 0
+    hand: 0
+  - name: RightHand
+    boneName: mixamorig:RightHand
+    parent: 8
+    bindPosition: {x: 0.7378293, y: 1.435591, z: -0.06171366}
+    boneBindRotation: {x: 0.5000219, y: 0.4999782, z: -0.50002146, w: 0.49997854}
+    mass: 0.8
+    shape: 0
+    colliderCenter: {x: 0.07, y: 0, z: 0}
+    colliderSize: {x: 0, y: 0, z: 0}
+    colliderRotation: {x: 0, y: 0, z: -0.7071068, w: 0.7071068}
+    radius: 0.04
+    height: 0.14
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: 0.2761446, y: -0.000024080276, z: 0.00000029429793}
+    axis: {x: 0, y: -1, z: 0}
+    secondaryAxis: {x: 0, y: 0, z: 1}
+    activeAxes: {x: 1, y: 1, z: 0}
+    minimumAngles: {x: -55, y: -35, z: 0}
+    maximumAngles: {x: 55, y: 35, z: 0}
+    stiffness: 100
+    damping: 15
+    maximumTorque: 60
+    foot: 0
+    hand: 1
+  - name: LeftThigh
+    boneName: mixamorig:LeftUpLeg
+    parent: 0
+    bindPosition: {x: -0.09124452, y: 0.93135554, z: -0.00055334915}
+    boneBindRotation: {x: -0.000019127778, y: -0.006350177, z: 0.9999753, w: 0.0030135498}
+    mass: 5.5
+    shape: 0
+    colliderCenter: {x: -0.001223404, y: -0.20297715, z: -0.0025780555}
+    colliderSize: {x: 0, y: 0, z: 0}
+    colliderRotation: {x: 0.90341437, y: 0, z: -0.428711, w: -0.0070288656}
+    radius: 0.065
+    height: 0.40599442
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: -0.091244586, y: -0.066563964, z: -0.0005538409}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 1, y: 1, z: 1}
+    minimumAngles: {x: -80, y: -35, z: -35}
+    maximumAngles: {x: 35, y: 35, z: 35}
+    stiffness: 1800
+    damping: 140
+    maximumTorque: 400
+    foot: 0
+    hand: 0
+  - name: LeftShin
+    boneName: mixamorig:LeftLeg
+    parent: 10
+    bindPosition: {x: -0.09369133, y: 0.52540123, z: -0.00570946}
+    boneBindRotation: {x: 0.000071174545, y: -0.024463318, z: 0.99969655, w: -0.002908498}
+    mass: 2.3
+    shape: 0
+    colliderCenter: {x: 0.0012233481, y: -0.21023962, z: -0.0102957925}
+    colliderSize: {x: 0, y: 0, z: 0}
+    colliderRotation: {x: 0.9927134, y: 0, z: 0.11795441, w: -0.02463564}
+    radius: 0.047
+    height: 0.42099026
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: -0.002446808, y: -0.4059543, z: -0.005156111}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 1, y: 0, z: 0}
+    minimumAngles: {x: 0, y: 0, z: 0}
+    maximumAngles: {x: 140, y: 0, z: 0}
+    stiffness: 1600
+    damping: 120
+    maximumTorque: 300
+    foot: 0
+    hand: 0
+  - name: LeftFoot
+    boneName: mixamorig:LeftFoot
+    parent: 11
+    bindPosition: {x: -0.09124463, y: 0.104922, z: -0.026301045}
+    boneBindRotation: {x: 0.013460151, y: 0.5198602, z: 0.85385936, w: 0.022107983}
+    mass: 0.9
+    shape: 1
+    colliderCenter: {x: 0, y: -0.065, z: 0.065}
+    colliderSize: {x: 0.105, y: 0.07, z: 0.255}
+    colliderRotation: {x: 0, y: 0, z: 0, w: 1}
+    radius: 0.05
+    height: 0.2
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: 0.0024466962, y: -0.42047924, z: -0.020591585}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 1, y: 0, z: 1}
+    minimumAngles: {x: -35, y: 0, z: -25}
+    maximumAngles: {x: 35, y: 0, z: 25}
+    stiffness: 1400
+    damping: 100
+    maximumTorque: 300
+    foot: 1
+    hand: 0
+  - name: RightThigh
+    boneName: mixamorig:RightUpLeg
+    parent: 0
+    bindPosition: {x: 0.09124459, y: 0.93135554, z: -0.0005532609}
+    boneBindRotation: {x: 0.000019080713, y: -0.0063338173, z: 0.99997544, w: -0.0030135417}
+    mass: 5.5
+    shape: 0
+    colliderCenter: {x: 0.001223404, y: -0.20297739, z: -0.0025714599}
+    colliderSize: {x: 0, y: 0, z: 0}
+    colliderRotation: {x: 0.9029883, y: 0, z: 0.42960793, w: -0.007014185}
+    radius: 0.065
+    height: 0.4059947
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: 0.091244526, y: -0.066563964, z: -0.00055375264}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 1, y: 1, z: 1}
+    minimumAngles: {x: -80, y: -35, z: -35}
+    maximumAngles: {x: 35, y: 35, z: 35}
+    stiffness: 1800
+    damping: 140
+    maximumTorque: 400
+    foot: 0
+    hand: 0
+  - name: RightShin
+    boneName: mixamorig:RightLeg
+    parent: 13
+    bindPosition: {x: 0.0936914, y: 0.52540076, z: -0.0056961807}
+    boneBindRotation: {x: -0.00007122196, y: -0.024479708, z: 0.9996962, w: 0.0029085435}
+    mass: 2.3
+    shape: 0
+    colliderCenter: {x: -0.0012233742, y: -0.21023947, z: -0.010302684}
+    colliderSize: {x: 0, y: 0, z: 0}
+    colliderRotation: {x: 0.9927219, y: 0, z: -0.11787903, w: -0.024651898}
+    radius: 0.047
+    height: 0.42099062
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: 0.002446808, y: -0.40595478, z: -0.0051429197}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 1, y: 0, z: 0}
+    minimumAngles: {x: 0, y: 0, z: 0}
+    maximumAngles: {x: 140, y: 0, z: 0}
+    stiffness: 1600
+    damping: 120
+    maximumTorque: 300
+    foot: 0
+    hand: 0
+  - name: RightFoot
+    boneName: mixamorig:RightFoot
+    parent: 14
+    bindPosition: {x: 0.09124465, y: 0.10492182, z: -0.02630155}
+    boneBindRotation: {x: -0.0134601295, y: 0.51986015, z: 0.8538592, w: -0.022107972}
+    mass: 0.9
+    shape: 1
+    colliderCenter: {x: 0, y: -0.065, z: 0.065}
+    colliderSize: {x: 0.105, y: 0.07, z: 0.255}
+    colliderRotation: {x: 0, y: 0, z: 0, w: 1}
+    radius: 0.05
+    height: 0.2
+    anchor: {x: 0, y: 0, z: 0}
+    connectedAnchor: {x: -0.0024467483, y: -0.42047894, z: -0.020605369}
+    axis: {x: 1, y: 0, z: 0}
+    secondaryAxis: {x: 0, y: 1, z: 0}
+    activeAxes: {x: 1, y: 0, z: 1}
+    minimumAngles: {x: -35, y: 0, z: -25}
+    maximumAngles: {x: 35, y: 0, z: 25}
+    stiffness: 1400
+    damping: 100
+    maximumTorque: 300
+    foot: 1
+    hand: 0
+  solverIterations: 64
+  solverVelocityIterations: 16
+  maximumAngularVelocity: 20
+  spawnClearance: 0.015
+  bodyMaterial: {fileID: 13400000, guid: d894bbd031ed4454da8854284c6937e8, type: 2}
+  footMaterial: {fileID: 13400000, guid: f450b767482677b4ea10527f775c0eba, type: 2}

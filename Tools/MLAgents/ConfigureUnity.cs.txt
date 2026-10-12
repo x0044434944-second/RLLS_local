@@ -1,0 +1,24 @@
+if (EditorApplication.isPlayingOrWillChangePlaymode)
+    throw new System.InvalidOperationException("Stop Play Mode before configuring the training port.");
+var assembly = typeof(Unity.MLAgents.Agent).Assembly;
+var manager = assembly.GetType("Unity.MLAgents.MLAgentsSettingsManager");
+var property = manager.GetProperty("Settings", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public);
+var settings = (UnityEngine.Object)property.GetValue(null);
+var path = AssetDatabase.GetAssetPath(settings);
+if (string.IsNullOrEmpty(path))
+{
+    if (!AssetDatabase.IsValidFolder("Assets/MLAgents")) AssetDatabase.CreateFolder("Assets", "MLAgents");
+    path = "Assets/MLAgents/TrainingSettings.asset";
+    if (AssetDatabase.LoadMainAssetAtPath(path) != null)
+        throw new System.InvalidOperationException("TrainingSettings.asset already exists and is not registered.");
+    AssetDatabase.CreateAsset(settings, path);
+}
+var serialized = new SerializedObject(settings);
+serialized.FindProperty("m_EditorPort").intValue = 5015;
+serialized.FindProperty("m_ConnectTrainer").boolValue = true;
+serialized.ApplyModifiedProperties();
+EditorBuildSettings.AddConfigObject("com.unity.ml-agents.settings", settings, true);
+property.SetValue(null, settings);
+EditorUtility.SetDirty(settings);
+AssetDatabase.SaveAssets();
+return new { trainingPort = 5015, settingsAsset = path };

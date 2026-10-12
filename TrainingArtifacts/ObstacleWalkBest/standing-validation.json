@@ -1,0 +1,115 @@
+{
+  "step_logic": [
+    {
+      "test": "genuine_left_right",
+      "passed": true,
+      "steps": 2
+    },
+    {
+      "test": "duplicate_contact",
+      "passed": true
+    },
+    {
+      "test": "same_foot_repeated",
+      "passed": true
+    },
+    {
+      "test": "treadmill",
+      "passed": true
+    },
+    {
+      "test": "no_lift",
+      "passed": true
+    },
+    {
+      "test": "jump",
+      "passed": true
+    },
+    {
+      "test": "turn_without_swing",
+      "passed": true
+    },
+    {
+      "test": "reset",
+      "passed": true
+    }
+  ],
+  "goal_command": {
+    "passed": true,
+    "cruisingSpeed": 0.55,
+    "approachingSpeed": 0.165,
+    "overshootVelocityZ": -0.165
+  },
+  "schema": {
+    "actions": 34,
+    "observations": 430,
+    "lanes": 16,
+    "rfcForceLimit": 800.0,
+    "rfcTorqueLimit": 160.0
+  },
+  "loaded_standing": {
+    "solverIterations": 64,
+    "solverVelocityIterations": 16,
+    "trials": [
+      {
+        "yaw": -5.0,
+        "seconds": 30,
+        "minimumPelvisHeight": 0.98784256,
+        "maximumChestTilt": 0.4020255,
+        "maximumAnchorError": 0.00277411519,
+        "supportedSamples": 3000
+      },
+      {
+        "yaw": 0.0,
+        "seconds": 30,
+        "minimumPelvisHeight": 0.9878421,
+        "maximumChestTilt": 0.402997762,
+        "maximumAnchorError": 0.00278230943,
+        "supportedSamples": 3000
+      },
+      {
+        "yaw": 5.0,
+        "seconds": 30,
+        "minimumPelvisHeight": 0.9878416,
+        "maximumChestTilt": 0.404451758,
+        "maximumAnchorError": 0.00279036886,
+        "supportedSamples": 3000
+      }
+    ]
+  },
+  "rfc": {
+    "trials": [
+      {
+        "axis": "pitch",
+        "sign": -1.0,
+        "force": 96.2236938,
+        "torque": 19.3032875,
+        "centerOfMassVelocity": 3.612969e-08
+      },
+      {
+        "axis": "pitch",
+        "sign": 1.0,
+        "force": 96.2236938,
+        "torque": 19.3032875,
+        "centerOfMassVelocity": 2.6725278e-08
+      },
+      {
+        "axis": "roll",
+        "sign": -1.0,
+        "force": 95.94547,
+        "torque": 19.2474728,
+        "centerOfMassVelocity": 2.74283725e-08
+      },
+      {
+        "axis": "roll",
+        "sign": 1.0,
+        "force": 95.9454651,
+        "torque": 19.24747,
+        "centerOfMassVelocity": 4.68631463e-08
+      }
+    ],
+    "maximumNetCenterOfMassVelocity": 4.68631463e-08,
+    "saturationAndResetPassed": true
+  },
+  "passed": true
+}

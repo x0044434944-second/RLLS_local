@@ -1,0 +1,11 @@
+{
+  "observations": 430,
+  "steps": 186,
+  "finite": true,
+  "actions": 34,
+  "finiteActions": true,
+  "nonzeroActions": true,
+  "rejected": 0,
+  "passed": true,
+  "run_id": "walk-target50-physics64-20261012-r004"
+}

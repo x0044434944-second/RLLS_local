@@ -1,0 +1,5 @@
+# Project-scoped server. Loaded only for this trusted Unity project.
+[mcp_servers.unityMCP_New_RL]
+url = "http://127.0.0.1:18765/mcp"
+startup_timeout_sec = 30
+tool_timeout_sec = 120

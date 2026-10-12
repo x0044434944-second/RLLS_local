@@ -1,0 +1,29 @@
+{
+  "run_id": "walk-target50-physics64-20261012-r004",
+  "episodes": 100,
+  "stage": 3,
+  "rfc_strength": 1.0,
+  "seed": 91,
+  "policy": "export-compatible stochastic PPO, no training updates",
+  "seconds": 174.95300000021234,
+  "obstacle_scale": 1.0,
+  "evaluation_height_guard_passed": true,
+  "success_rate": 0.15,
+  "failure_reasons": {
+    "fall": 74,
+    "outside_platform": 11,
+    "course_complete": 15
+  },
+  "mean_progress_m": 9.631042068004609,
+  "maximum_progress_m": 13.626343727111816,
+  "mean_valid_steps": 18.11,
+  "mean_valid_step_distance_m": 6.175825300216675,
+  "mean_jump_events": 0.28,
+  "mean_episode_seconds": 12.710695595741273,
+  "mean_rfc_force_rms_N": 360.3297357177734,
+  "mean_rfc_saturation": 0.028285150374285875,
+  "mean_torso_tilt_degrees": 5.521331558227539,
+  "mean_foot_slip_m2_s2": 1.2334790521860122,
+  "mean_velocity_error_m_s": 0.5330232602357864,
+  "episode_log": "evaluation-episodes.jsonl"
+}

@@ -1,0 +1,55 @@
+{
+  "run_id": "walk-target50-physics64-20261012-r004",
+  "snapshot_date": "2026-10-12",
+  "training_state": "paused",
+  "lanes": 16,
+  "saved_cumulative_decision_steps": 4000311,
+  "round_decision_steps": 500081,
+  "evaluation": {
+    "stage": 3,
+    "obstacle_scale": 1,
+    "rfc_strength": 1,
+    "seed": 91,
+    "episodes": 100,
+    "success_rate": 0.15,
+    "recorded_episodes": 116,
+    "aggregated_episodes": 100,
+    "selection": "first 100 in log order, matching the original evaluator"
+  },
+  "model": "Assets/Characters/PhysicalHumanoid/Models/HumanoidObstacleWalk_Best.onnx",
+  "model_sha256": "5e2019ca1735071151ef3e1d3fafaa05ccdcbe2333210b8a836d7ea912d2a440",
+  "schema": {
+    "observations": 430,
+    "continuous_actions": 34
+  },
+  "files": {
+    "checkpoint.pt": {
+      "bytes": 5949429,
+      "sha256": "c6e744b365ff4f45086b4554d8e29455bc64fe6833516b0c5021f437d8598882"
+    },
+    "evaluation-episodes.jsonl": {
+      "bytes": 76470,
+      "sha256": "12610881dbb98d49ccdf11eb39a27b625ffe289cc90f65b0a4ce17a87616c4bc"
+    },
+    "evaluation.json": {
+      "bytes": 965,
+      "sha256": "722234cb58cba1fd04d40717aa1a45f0442addb77cc32c8a6593b820ab5571e2"
+    },
+    "README.md": {
+      "bytes": 2047,
+      "sha256": "68a738bc58d3a815692d00fad1ab56245efd0daf305fe9cc87326c1a301698e1"
+    },
+    "standing-validation.json": {
+      "bytes": 2534,
+      "sha256": "172733d106e2a23de26b9b1771e0f3390f618f4a470e3c70400b14807603eff3"
+    },
+    "training-config.yaml": {
+      "bytes": 868,
+      "sha256": "ab52a008a69bce042e4c21af0579ff8c177a4737688b45e47f238d2f17a0e9fe"
+    },
+    "unity-inference.json": {
+      "bytes": 227,
+      "sha256": "248fa601b11c7eb4343408590ea0e1bb29e072aca9d3c4332de85c100b6ac0ac"
+    }
+  }
+}
