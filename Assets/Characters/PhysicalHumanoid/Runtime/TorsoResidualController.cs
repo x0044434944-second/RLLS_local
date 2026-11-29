@@ -27,17 +27,19 @@ namespace Project.PhysicalHumanoid
         public void ResetAssistance() { Request = Vector2.zero; filtered = AppliedForce = AppliedTorque = Vector3.zero; Saturation = 0f; InvalidRequest = false; }
         void FixedUpdate() => Apply(Time.fixedDeltaTime);
 
-        public void Apply(float dt)
+        public void Apply(float dt) => Apply(dt, Vector3.up, Vector3.zero);
+
+        public void Apply(float dt, Vector3 targetUp, Vector3 targetRate)
         {
             if (rig == null) rig = GetComponent<PhysicalHumanoidRig>();
             var chest = rig.bodies[2].rigidbody;
             Vector3 r = chest.rotation * assistPoint.localPosition - chest.rotation * chest.centerOfMass;
             if (r.sqrMagnitude < 0.0064f || !rig.IsFinite()) { AppliedForce = AppliedTorque = Vector3.zero; return; }
             Vector3 up = chest.rotation * Vector3.up;
-            Vector3 axis = Vector3.Cross(up, Vector3.up);
-            float angle = Mathf.Acos(Mathf.Clamp(Vector3.Dot(up, Vector3.up), -1f, 1f));
+            Vector3 axis = Vector3.Cross(up, targetUp);
+            float angle = Mathf.Acos(Mathf.Clamp(Vector3.Dot(up, targetUp), -1f, 1f));
             Vector3 error = axis.sqrMagnitude > 0.000001f ? axis.normalized * angle : Vector3.zero;
-            Vector3 omega = Vector3.ProjectOnPlane(chest.angularVelocity, r.normalized);
+            Vector3 omega = Vector3.ProjectOnPlane(chest.angularVelocity - targetRate, r.normalized);
             Vector3 torque = Vector3.ClampMagnitude(error * stiffness - omega * damping, maximumTorque);
             Vector3 basisA = Vector3.ProjectOnPlane(chest.rotation * Vector3.right, r).normalized;
             Vector3 basisB = Vector3.Cross(r.normalized, basisA).normalized;

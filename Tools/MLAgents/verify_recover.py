@@ -59,6 +59,16 @@ def policy_actions(spec, checkpoint, config, seed):
     return infer
 
 
+def recover_parameter(value):
+    name, sep, setting = value.partition("=")
+    if not sep or not name.startswith("recover_"):
+        raise argparse.ArgumentTypeError("Expected recover_parameter=value")
+    try:
+        return name, float(setting)
+    except ValueError:
+        raise argparse.ArgumentTypeError("The parameter value must be numeric") from None
+
+
 def run(player, level=3, base_port=5061, steps=340, trace=False, *, lanes=16,
         workers=4, seed=713, checkpoint=None, config=DEFAULT_CONFIG,
         evaluate=False, without_step_adjustment=False, without_push=False,
@@ -134,7 +144,7 @@ def run(player, level=3, base_port=5061, steps=340, trace=False, *, lanes=16,
             "control_parameters": control_parameters or {},
             "decisions": decisions_sent, "seconds": round(seconds, 3),
             "decisions_per_second": round(decisions_sent / seconds, 1),
-            "metrics": {key: {"count": len(values), "mean": float(np.mean(values))}
+            "metrics": {key: {"count": len(values), "mean": float(np.mean(values)), "max": float(np.max(values))}
                         for key, values in sorted(measurements.items())},
         }
         print(f"Level {level}: {lanes} agents, {terminals} episode endings, "
@@ -158,6 +168,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=713)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--parameter", action="append", type=recover_parameter, default=[])
     parser.add_argument("--json", type=Path)
     parser.add_argument("--player-log", type=Path)
     parser.add_argument("--trace", action="store_true")
@@ -168,6 +179,6 @@ if __name__ == "__main__":
     report = run(args.player, args.level, args.base_port, args.steps, args.trace, lanes=args.lanes,
                  workers=args.workers, seed=args.seed, checkpoint=args.checkpoint, config=args.config,
                  evaluate=args.evaluate, without_step_adjustment=args.without_step_adjustment, without_push=args.without_push,
-                 walk_speed=args.walk_speed, player_log=args.player_log)
+                 walk_speed=args.walk_speed, control_parameters=dict(args.parameter), player_log=args.player_log)
     if args.json:
         args.json.write_text(json.dumps(report, indent=2), encoding="utf-8")

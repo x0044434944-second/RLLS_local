@@ -23,7 +23,8 @@ namespace Project.PhysicalHumanoid
             RejectedNonFiniteActions = 0;
         }
 
-        public void SetActions(float[] actions, Vector3[] referenceAngles)
+        public void SetActions(float[] actions, Vector3[] referenceAngles, int terrainSwingFoot = -1,
+            float terrainResidualScale = 1f, float torsoResidualScale = 1f)
         {
             if (actions.Length != LastActions.Length) throw new System.ArgumentException("Expected 32 continuous actions.");
             int slot = 0;
@@ -38,6 +39,9 @@ namespace Project.PhysicalHumanoid
                     if (!PhysicalHumanoidRig.Finite(action)) { action = 0f; RejectedNonFiniteActions++; }
                     action = Mathf.Clamp(action, -1f, 1f);
                     bool fixedUpperBody = !allowUpperBodyActions && i >= 3 && i <= 9;
+                    if (terrainSwingFoot >= 0 && i >= terrainSwingFoot - 2 && i <= terrainSwingFoot)
+                        action *= terrainResidualScale;
+                    if (i == 1 || i == 2) action *= torsoResidualScale;
                     LastActions[slot++] = fixedUpperBody ? 0f : action;
                     float range = actionRangeByBody != null && actionRangeByBody.Length == rig.bodies.Length ? actionRangeByBody[i] : actionRange;
                     float span = (d.maximumAngles[axis] - d.minimumAngles[axis]) * 0.5f * Mathf.Clamp01(range);

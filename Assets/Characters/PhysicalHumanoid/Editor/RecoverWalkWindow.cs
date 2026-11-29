@@ -16,10 +16,16 @@ namespace Project.PhysicalHumanoid.Editor
         {
             public float time, margin, remaining, error, gap;
             public int support, swing, landings, impacts, leading, swaps, chain;
-            public bool correcting, fallen;
+            public bool correcting, turning, largeTurn, firstTurnStep, fallen;
+            public bool canCompare;
+            public string modelVersion;
+            public float turnAngle;
+            public float searchRadius, ikError, coreStrength, swingDrift, actualTravel, peakHeight;
+            public int earlyTurnRetargets, earlyRecoveryRetargets;
             public RecoverLocomotion.Mode state;
             public string reason, transition;
             public Vector3 center, prediction, nominal, selected, target, actual, foot, impulse;
+            public Vector3 capture, launch, chestUp, chest, upperMomentum, swingMomentum, supportAnchor, fallDirection;
             public Vector3[] hull, contacts, force, torque, trajectory;
             public bool[] limited;
             public (Vector3 point, string reason)[] candidates;
@@ -41,8 +47,16 @@ namespace Project.PhysicalHumanoid.Editor
                 impacts = agent.Impacts;
                 impulse = agent.LastImpulse;
                 correcting = p.Correcting;
+                turning = p.Turning;
+                largeTurn = agent.Locomotion.LargeTurn;
+                firstTurnStep = agent.Locomotion.FirstTurnStep;
+                turnAngle = p.TurnAngle;
+                earlyTurnRetargets = p.EarlyTurnRetargets;
+                earlyRecoveryRetargets = p.EarlyRecoveryRetargets;
                 fallen = agent.Fallen;
                 state = agent.Locomotion.State;
+                canCompare = agent.CanComparePreviewModels;
+                modelVersion = agent.terrain.training ? null : agent.ActivePreviewVersion;
                 reason = p.Reason;
                 transition = agent.Locomotion.LastTransition;
                 center = p.Center;
@@ -52,6 +66,21 @@ namespace Project.PhysicalHumanoid.Editor
                 target = p.Target;
                 actual = p.Actual;
                 foot = p.SwingPosition;
+                searchRadius = p.SearchRadius;
+                ikError = p.PredictedLandingError;
+                actualTravel = p.LastActualTravel;
+                peakHeight = p.LastSwingPeakHeight;
+                capture = p.CaptureAtLanding;
+                launch = p.LaunchSole;
+                var balance = agent.Balance;
+                coreStrength = balance.Strength;
+                swingDrift = balance.SwingSideError;
+                chestUp = balance.ChestUp;
+                chest = agent.GetComponent<PhysicalHumanoidRig>().bodies[2].rigidbody.position;
+                upperMomentum = balance.UpperMomentum;
+                swingMomentum = balance.SwingMomentum;
+                supportAnchor = balance.Anchor;
+                fallDirection = balance.FallDirection;
                 hull = p.Support.ToArray();
                 contacts = p.Contacts.ToArray();
                 candidates = p.Candidates.ToArray();
@@ -189,12 +218,22 @@ namespace Project.PhysicalHumanoid.Editor
             string support = frame.support == 3 ? "Both" : frame.support == 1 ? "Left" : frame.support == 2 ? "Right" : "None";
             string swing = frame.swing < 0 ? "None" : frame.swing == 0 ? "Left" : "Right";
             string leading = frame.leading < 0 ? "Aligned" : frame.leading == 0 ? "Left" : "Right";
+            string turnStage = frame.largeTurn ? (frame.firstTurnStep ? "Transfer step" : "Finish turn") : "Turn step";
             string forces = string.Join("\n", Sites.Select((site, i) =>
                 $"{site}   {frame.force[i].magnitude:F1} N   {frame.torque[i].magnitude:F1} Nm" +
                 (frame.limited[i] ? "   Limited" : string.Empty)));
             details.text = $"{frame.time:F2} s   {frame.state}   {frame.transition}\n{frame.reason}" +
+                (frame.modelVersion != null ? $"\n{frame.modelVersion}" : string.Empty) +
+                (frame.canCompare ? "   F8 switches model" : string.Empty) +
                 (frame.fallen ? "   Fallen" : frame.correcting ? "   Protective step" : string.Empty) +
+                (frame.turning || frame.largeTurn ? $"\n{turnStage}   Step heading error {frame.turnAngle:F0}°" : string.Empty) +
+                $"\nEarly turn retargets {frame.earlyTurnRetargets}   Early recovery retargets {frame.earlyRecoveryRetargets}" +
                 $"\nSupport {support}   Swing {swing}   Remaining {frame.remaining:F2} s   Margin {frame.margin:F2} m" +
+                (frame.swing >= 0 && frame.searchRadius > 0f
+                    ? $"\nSearch radius {frame.searchRadius:F2} m   Predicted IK error {frame.ikError:F3} m" : string.Empty) +
+                (frame.coreStrength > 0f
+                    ? $"\nSwing-side drift {frame.swingDrift:F3} m   Upper / swing momentum {frame.upperMomentum.magnitude:F1} / {frame.swingMomentum.magnitude:F1} kg·m²/s" : string.Empty) +
+                (frame.landings > 0 ? $"\nLast swing travel {frame.actualTravel:F2} m   Actual peak lift {frame.peakHeight:F2} m" : string.Empty) +
                 $"\nLead {leading}   L−R gap {frame.gap:F2} m   Position swaps {frame.swaps}   Longest chain {frame.chain}" +
                 $"\nLandings {frame.landings}   Last error {frame.error:F2} m   Impacts {frame.impacts}   Impulse {frame.impulse:F1} N·s\n" + forces;
             candidateInfo.text = showCandidates
@@ -215,8 +254,25 @@ namespace Project.PhysicalHumanoid.Editor
             Marker(frame.center, new Color(1f, .4f, .3f), .08f);
             Marker(frame.prediction, new Color(1f, .4f, .3f), .057f);
             Handles.DrawDottedLine(frame.center, frame.prediction, 4f);
+            if (frame.coreStrength > 0f)
+            {
+                Handles.color = new Color(.72f, .54f, 1f);
+                Handles.DrawLine(frame.chest, frame.chest + .36f * frame.chestUp);
+                Marker(frame.supportAnchor, Handles.color, .042f);
+                if (frame.fallDirection.sqrMagnitude > .5f)
+                {
+                    Handles.color = new Color(1f, .32f, .55f);
+                    Handles.ArrowHandleCap(0, frame.center, Quaternion.LookRotation(frame.fallDirection), .24f, EventType.Repaint);
+                }
+            }
             if (frame.landings > 0) Marker(frame.actual, Color.white, .065f);
             if (frame.swing < 0) return;
+            if (frame.searchRadius > 0f)
+            {
+                Handles.color = new Color(.28f, .71f, 1f, .64f);
+                Handles.DrawWireDisc(frame.launch, Vector3.up, frame.searchRadius);
+                Marker(frame.capture, new Color(.28f, .71f, 1f), .065f);
+            }
             Marker(frame.nominal, Color.gray, .075f);
             Marker(frame.selected, Color.cyan, .075f);
             Marker(frame.target, Color.yellow, .09f);

@@ -17,6 +17,7 @@ namespace Project.PhysicalHumanoid.Editor
         public const string TrainingScene = "Assets/Scenes/RL/RecoverWalkTraining.unity";
         public const string PreviewScene = "Assets/Scenes/RL/RecoverWalkPreview.unity";
         public const string ModelPath = HumanoidBuilder.Root + "/Models/HumanoidRecoverWalk.onnx";
+        public const string LongStrideModelPath = HumanoidBuilder.Root + "/Models/HumanoidRecoverWalk_LongStride450k.onnx";
 
         [MenuItem("Tools/RL Humanoid/Recover/Build Scenes")]
         public static void BuildScenes()
@@ -116,6 +117,12 @@ namespace Project.PhysicalHumanoid.Editor
                     agent.MaxStep = 0;
                     agent.terrain = terrain;
                     agent.viewCamera = camera;
+                    if (!training && model != null)
+                    {
+                        agent.predictiveFootPlacement = .55f;
+                        agent.activeUpperBody = .22f;
+                        agent.longStridePreviewModel = AssetDatabase.LoadAssetAtPath<NNModel>(LongStrideModelPath);
+                    }
                     actor.AddComponent<DecisionRequester>().DecisionPeriod = 5;
                     if (training)
                         new GameObject("Recover Training Layout").AddComponent<RecoverTrainingLayout>().template = agent;

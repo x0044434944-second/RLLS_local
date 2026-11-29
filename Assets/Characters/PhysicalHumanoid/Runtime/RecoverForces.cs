@@ -18,6 +18,7 @@ namespace Project.PhysicalHumanoid
         public readonly Vector3[] Force = new Vector3[4];
         public readonly Vector3[] Torque = new Vector3[4];
         public readonly bool[] Limited = new bool[4];
+        public float Boost { get; set; }
         readonly PhysicalHumanoidRig rig;
         readonly TorsoResidualController chest;
 
@@ -28,10 +29,11 @@ namespace Project.PhysicalHumanoid
         }
 
         public void Apply(RecoverStepPlanner step, Vector3 heading, float speed, float dt, float[] action,
-            RecoverForceLimit pelvisLimit, RecoverForceLimit leftLimit, RecoverForceLimit rightLimit)
+            RecoverForceLimit pelvisLimit, RecoverForceLimit leftLimit, RecoverForceLimit rightLimit, RecoverBodyBalance balance)
         {
-            chest.SetRequest(action[32], action[33]);
-            chest.Apply(dt);
+            float chestResidual = Mathf.Lerp(1f, .28f, Mathf.InverseLerp(1.1f, 4f, balance.CounterTargetDegrees));
+            chest.SetRequest(action[32] * chestResidual, action[33] * chestResidual);
+            chest.Apply(dt, balance.ChestUp, balance.ChestRate);
             Force[0] = chest.AppliedForce;
             Torque[0] = chest.AppliedTorque;
             Limited[0] = chest.Saturation > 0f || Torque[0].magnitude >= chest.maximumTorque * .98f;
@@ -53,9 +55,11 @@ namespace Project.PhysicalHumanoid
             float yaw = Vector3.SignedAngle(pelvis.rotation * Vector3.forward, heading, Vector3.up);
             Vector3 pelvisTorque = 150f * tilt - pelvis.angularVelocity * 17f + Vector3.up * (.9f * yaw);
             Vector3 pelvisForce = speedError * (step.Correcting ? 26f : 48f) + pelvis.rotation * Residual(action, 34) * pelvisLimit.force * .55f;
+            pelvisForce += balance.HipForce;
             pelvisForce.y = Mathf.Clamp(pelvisForce.y, -pelvisLimit.force * .15f, pelvisLimit.force * .15f);
             ApplyLimit(1, supported ? pelvisForce : Vector3.zero,
-                pelvisTorque + pelvis.rotation * Residual(action, 37) * pelvisLimit.torque * .6f, pelvisLimit, dt, supported);
+                pelvisTorque + pelvis.rotation * Residual(action, 37) * pelvisLimit.torque * .6f, pelvisLimit, dt, supported,
+                limitForceScale: 1f + Boost * .15f);
             pelvis.AddForce(Force[1], ForceMode.Force);
             pelvis.AddTorque(Torque[1], ForceMode.Force);
 
@@ -83,7 +87,8 @@ namespace Project.PhysicalHumanoid
             bool supported = step.Supported(side) && step.SwingFoot != side;
             Vector3 force = foot.rotation * Residual(action, offset + 2) * limit.force * .55f;
             force.y = Mathf.Clamp(force.y, -limit.force * .25f, limit.force * .25f);
-            ApplyLimit(slot, supported ? force : Vector3.zero, supported ? basis * axes : Vector3.zero, limit, dt, supported);
+            ApplyLimit(slot, supported ? force : Vector3.zero, supported ? basis * axes : Vector3.zero, limit, dt, supported,
+                limitTorqueScale: 1f + Boost * .125f);
             if (!supported) return;
 
             Vector3 localTorque = Quaternion.Inverse(basis) * Torque[slot];
@@ -94,12 +99,15 @@ namespace Project.PhysicalHumanoid
             foot.AddForceAtPosition(Force[slot], foot.transform.TransformPoint(definition.anchor), ForceMode.Force);
         }
 
-        void ApplyLimit(int slot, Vector3 force, Vector3 torque, RecoverForceLimit limit, float dt, bool supported)
+        void ApplyLimit(int slot, Vector3 force, Vector3 torque, RecoverForceLimit limit, float dt, bool supported,
+            float limitForceScale = 1f, float limitTorqueScale = 1f)
         {
-            Limited[slot] = force.magnitude > limit.force || torque.magnitude > limit.torque;
+            float maxForce = limit.force * limitForceScale;
+            float maxTorque = limit.torque * limitTorqueScale;
+            Limited[slot] = force.magnitude > maxForce || torque.magnitude > maxTorque;
             Force[slot] = supported ? Vector3.MoveTowards(Force[slot],
-                Vector3.ClampMagnitude(force, limit.force), limit.forceRate * dt) : Vector3.zero;
-            Torque[slot] = Vector3.MoveTowards(Torque[slot], Vector3.ClampMagnitude(torque, limit.torque), limit.torqueRate * dt);
+                Vector3.ClampMagnitude(force, maxForce), limit.forceRate * dt) : Vector3.zero;
+            Torque[slot] = Vector3.MoveTowards(Torque[slot], Vector3.ClampMagnitude(torque, maxTorque), limit.torqueRate * dt);
             if (!supported && slot >= 2) Torque[slot] = Vector3.zero;
         }
 

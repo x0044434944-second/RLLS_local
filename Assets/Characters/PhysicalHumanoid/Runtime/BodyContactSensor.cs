@@ -9,6 +9,7 @@ namespace Project.PhysicalHumanoid
         public PhysicalHumanoidRig owner;
         public int bodyIndex;
         public int ExternalContactEvents { get; private set; }
+        public int BlockingTerrainContacts { get; private set; }
         public float LastImpulse { get; private set; }
         public bool IsGrounded
         {
@@ -29,7 +30,18 @@ namespace Project.PhysicalHumanoid
             foreach (var contact in contacts.Values) points.AddRange(contact);
         }
 
-        void OnCollisionEnter(Collision collision) { UpdateContact(collision); ExternalContactEvents++; }
+        void OnCollisionEnter(Collision collision)
+        {
+            UpdateContact(collision);
+            ExternalContactEvents++;
+            if (bodyIndex < 10 || collision.collider.GetComponentInParent<RecoverTerrain>() == null) return;
+            for (int i = 0; i < collision.contactCount; i++)
+            {
+                if (Mathf.Abs(collision.GetContact(i).normal.y) >= .35f) continue;
+                BlockingTerrainContacts++;
+                break;
+            }
+        }
         void OnCollisionStay(Collision collision) => UpdateContact(collision);
 
         void OnCollisionExit(Collision collision)
@@ -73,6 +85,7 @@ namespace Project.PhysicalHumanoid
             contacts.Clear();
             LastImpulse = 0f;
             ExternalContactEvents = 0;
+            BlockingTerrainContacts = 0;
         }
     }
 }

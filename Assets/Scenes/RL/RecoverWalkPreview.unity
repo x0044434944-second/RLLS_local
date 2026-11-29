@@ -9535,6 +9535,7 @@ MonoBehaviour:
   MaxStep: 0
   terrain: {fileID: 549451916}
   viewCamera: {fileID: 1110725348}
+  longStridePreviewModel: {fileID: 5022602860645237092, guid: dc49b1aa16d0449b8ae5c0a9ab5cf39f, type: 3}
   previewWalkSpeed: 0.33
   pelvisLimit:
     force: 65
@@ -9552,6 +9553,14 @@ MonoBehaviour:
     forceRate: 800
     torqueRate: 600
   adjustSteps: 1
+  turnStepWidth: 0.07
+  predictiveFootPlacement: 0.55
+  maximumLandingRadius: 0.6
+  targetSwingTravel: 0
+  counterLean: 0
+  terrainLift: 0
+  activeUpperBody: 0.22
+  rfcBoost: 0
 --- !u!114 &8268302585002203563
 MonoBehaviour:
   m_ObjectHideFlags: 0

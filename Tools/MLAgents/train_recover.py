@@ -11,13 +11,18 @@ import yaml
 
 from pathlib import Path
 from runtime import ROOT, STATE
-from verify_recover import BEHAVIOR, DEFAULT_CONFIG, run as evaluate
+from verify_recover import BEHAVIOR, DEFAULT_CONFIG, recover_parameter, run as evaluate
 
 PLAYER = STATE / "builds" / "wasd-recover-position" / "RecoverWalk.exe"
 RESULTS = STATE / "results"
 TERRAINS = ("Flat", "Obstacle", "Stairs")
 LESSONS = ("flat-walk", "controller", "flat-push", "obstacle-and-stairs")
-CONTROL_SETTINGS = ("recover_step_lead", "recover_swing_time", "recover_support_time")
+CONTROL_SETTINGS = (
+    "recover_step_lead", "recover_swing_time", "recover_support_time",
+    "recover_predictive_steps", "recover_landing_radius", "recover_active_upper_body",
+    "recover_rfc_boost", "recover_episode_seconds",
+    "recover_target_swing_travel", "recover_counter_lean", "recover_terrain_lift",
+)
 
 
 def save_report(path, data):
@@ -31,7 +36,7 @@ def metric(report, name, terrain="Flat", field="mean"):
     return report["metrics"].get(key, {}).get(field, 0.0)
 
 
-def assess(report, level):
+def assess(report, level, whole_body=False):
     survival = 1 - metric(report, "Fell")
     distance = metric(report, "Distance")
     steps = metric(report, "Steps")
@@ -41,14 +46,22 @@ def assess(report, level):
         score = 2 * survival + min(2, distance / 4) + .10 * swaps + .12 * chain
         passed = (metric(report, "Fell", field="count") >= 12 and
                   distance >= 1.2 and steps >= 4 and survival >= .35 and chain >= 2)
+        if whole_body:
+            passed &= survival >= .90 and distance >= 2.3
+            if report["control_parameters"].get("recover_target_swing_travel", 0.0) > 0.0:
+                travel = metric(report, "ActualSwingTravel")
+                score += .60 * max(0.0, 1.0 - abs(travel - .45) / .20)
+                passed &= .40 <= travel <= .50
     elif level == 1:
         complete = metric(report, "Recover/Commands/Complete")
         coverage = min(metric(report, f"Recover/Commands/{case}", field="count")
                        for case in ("Stop", "Left", "Right", "Reverse", "CameraTurn", "Reversal", "Restart", "Diagonal"))
-        score = complete + survival / 2
+        score = complete + survival / 2 + .20 * metric(report, "Recover/Commands/Reverse")
         passed = (coverage >= 2 and complete >= .60 and survival >= .35 and
                   metric(report, "Recover/Commands/Stop") >= .40 and
                   metric(report, "Recover/Commands/Reverse") >= .35)
+        if whole_body:
+            passed &= complete >= .80 and survival >= .85
     elif level == 2:
         reached = metric(report, "Impacts")
         no_fall = metric(report, "NoFall3s")
@@ -56,11 +69,20 @@ def assess(report, level):
         score = reached * (no_fall + resume) + survival / 2
         passed = (metric(report, "NoFall3s", field="count") >= 12 and reached >= .7 and
                   no_fall >= .40 and resume >= .25)
+        if whole_body:
+            passed &= no_fall >= .75 and resume >= .60
     else:
         obstacle, stairs = (metric(report, "Traversed", terrain) for terrain in TERRAINS[1:])
         score = min(obstacle, stairs) + .35 * (obstacle + stairs)
         passed = (min(obstacle, stairs) >= .25 and
                   min(metric(report, "Traversed", terrain, "count") for terrain in TERRAINS[1:]) >= 12)
+        if whole_body:
+            obstacle = metric(report, "ClearedObstacle", "Obstacle")
+            stairs = metric(report, "TopTread", "Stairs")
+            score = min(obstacle, stairs) + .35 * (obstacle + stairs)
+            passed = (obstacle >= .60 and stairs >= .40 and
+                      min(metric(report, event, terrain, "count") for event, terrain in
+                          (("ClearedObstacle", "Obstacle"), ("TopTread", "Stairs"))) >= 12)
     return score, passed
 
 
@@ -72,7 +94,16 @@ def revise(report, level, params):
     error = metric(report, "PlacementErrorSum") / walking
     timeouts = metric(report, "LandingTimeouts")
     if level == 0:
-        if short >= .30 and params["recover_step_lead"] < 1.5:
+        target_travel = params.get("recover_target_swing_travel", 0.0)
+        actual_travel = metric(report, "ActualSwingTravel")
+        planned_travel = metric(report, "PlannedSwingTravel")
+        if target_travel > 0 and actual_travel < .40 and planned_travel - actual_travel > .045 and params["recover_swing_time"] < 1.24:
+            key, value = "recover_swing_time", min(1.24, params["recover_swing_time"] + .08)
+            reason = "Extended swing time after measured tracking shortfall on long steps"
+        elif target_travel > 0 and actual_travel < .40 and planned_travel < .43 and target_travel < .55:
+            key, value = "recover_target_swing_travel", min(.55, target_travel + .035)
+            reason = "Expanded preferred landing distance after planned travel stayed short"
+        elif short >= .30 and params["recover_step_lead"] < 1.5:
             key, value = "recover_step_lead", min(1.5, params["recover_step_lead"] + .15)
             reason = "Too many planned contacts failed to pass the front foot"
         elif (missed >= .25 or timeouts >= 1 or error >= .12) and params["recover_swing_time"] < 1.2:
@@ -95,18 +126,31 @@ def revise(report, level, params):
             reason = "Tested more time to realize the target foot trajectory"
         else:
             return params, "The measured flat-walk failures need another control method"
+    elif (level == 1 and params.get("recover_predictive_steps", 0.0) > 0.0 and
+          metric(report, "Recover/Commands/Reverse") < .35 and params.get("recover_reverse_practice", 0.0) < .38):
+        key, value = "recover_reverse_practice", min(.38, params.get("recover_reverse_practice", 0.0) + .12)
+        reason = "Increased reverse-command practice after measured 180-degree failures"
     elif level == 1 and params["recover_command_difficulty"] > .60:
         key, value = "recover_command_difficulty", max(.60, params["recover_command_difficulty"] - .15)
         reason = "Rehearsed simpler turns and stops while keeping the frozen controller suite"
+    elif (level == 2 and params.get("recover_predictive_steps", 0.0) > 0.0 and
+          metric(report, "RfcSaturation") > .10 and params.get("recover_rfc_boost", 0.0) < .85):
+        key, value = "recover_rfc_boost", min(.85, params.get("recover_rfc_boost", 0.0) + .15)
+        reason = "Raised grounded RFC budget after saturation during flat push checks"
     elif level == 2 and params["recover_push_scale"] > .55:
         key, value = "recover_push_scale", max(.55, params["recover_push_scale"] - .15)
         reason = "Reduced training impulses while preserving fixed evaluation pushes"
+    elif (level == 3 and params.get("recover_predictive_steps", 0.0) > 0.0 and
+          max(metric(report, "BlockingTerrainContacts", terrain) for terrain in TERRAINS[1:]) >= 1.0 and
+          params["recover_swing_time"] < 1.21):
+        key, value = "recover_swing_time", min(1.21, params["recover_swing_time"] + .07)
+        reason = "Allowed more swing time after measured obstacle and riser contacts"
     elif level == 3 and params["recover_terrain_scale"] > .55:
         key, value = "recover_terrain_scale", max(.55, params["recover_terrain_scale"] - .15)
         reason = "Rehearsed lower obstacles and stairs while preserving held-out geometry"
     else:
         return params, "The measured failures need another control method"
-    previous = params[key]
+    previous = params.get(key, 0.0)
     params[key] = round(value, 3)
     return params, f"{reason}. {key}: {previous:g} -> {params[key]:g}"
 
@@ -118,7 +162,7 @@ def frozen(args, location, name, run_id, level, params, *, seed=None, fast=False
         lanes=18, workers=args.workers, seed=args.eval_seed if seed is None else seed,
         checkpoint=checkpoint, evaluate=True, without_push=level < 2,
         walk_speed=.55 if fast else args.walk_speed,
-        control_parameters={key: params[key] for key in CONTROL_SETTINGS},
+        control_parameters={key: params[key] for key in CONTROL_SETTINGS if key in params},
         without_step_adjustment=no_adjustment, player_log=location / f"{name}-player.log",
     )
     save_report(location / f"{name}.json", report)
@@ -134,13 +178,18 @@ def train(args):
     config = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8-sig"))
     ppo = config["behaviors"][BEHAVIOR]
     ppo["hyperparameters"]["learning_rate_schedule"] = "constant"
-    level = 0
+    if args.learning_rate is not None:
+        ppo["hyperparameters"]["learning_rate"] = args.learning_rate
+    level = args.initial_level
     params = {
         "recover_walk_speed": args.walk_speed, "recover_push_scale": 1.0, "recover_rfc_cost": .009,
         "recover_position_reward": .03, "recover_tracking_shape": 0.0, "recover_step_lead": 1.0,
         "recover_swing_time": 1.0, "recover_support_time": .14, "recover_command_difficulty": 1.0,
         "recover_terrain_scale": .85,
     }
+    params.update(dict(args.parameter))
+    params["recover_walk_speed"] = args.walk_speed
+    whole_body = params.get("recover_predictive_steps", 0.0) > 0.0
     status = {"series": args.series, "state": "running", "lanes": args.lanes, "workers": args.workers,
               "interval": args.round_steps, "budget": args.total_steps, "rounds": [], "owner_pid": None}
     status_path = location / "status.json"
@@ -160,7 +209,7 @@ def train(args):
                 update(phase="evaluating_reference")
                 label = f"{LESSONS[level]}-reference"
                 reference = frozen(args, location, label, source, level, params)
-                best_score, _ = assess(reference, level)
+                best_score, _ = assess(reference, level, whole_body)
                 if level == 0:
                     frozen(args, location, label + "-speed055", source, level, params, fast=True)
 
@@ -173,6 +222,15 @@ def train(args):
             ppo.update(max_steps=batch_steps, summary_freq=min(10000, batch_steps),
                        checkpoint_interval=min(50000, batch_steps))
             config["environment_parameters"] = {"recover_level": float(level), **params}
+            target_travel = params.get("recover_target_swing_travel", 0.0)
+            if args.ramp_swing_travel and index == 1 and level == 0 and target_travel > 0:
+                config["environment_parameters"]["recover_target_swing_travel"] = {"curriculum": [
+                    {"name": label, "value": round(target_travel * scale, 3), "completion_criteria": {
+                        "measure": "progress", "behavior": BEHAVIOR, "signal_smoothing": False,
+                        "min_lesson_length": 96, "threshold": threshold,
+                    }}
+                    for label, scale, threshold in (("PrepareLongStride", .78, .28), ("ExtendStride", .90, .60))
+                ] + [{"name": "FullStride", "value": target_travel}]}
             config_path = location / f"{run_id}.yaml"
             config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
             command = [
@@ -199,19 +257,19 @@ def train(args):
             trained_steps += batch_steps
             update(phase="evaluating", steps_per_second=round(last_steps / elapsed, 1))
             report = frozen(args, location, f"{run_id}-assessment", run_id, level, params)
-            score, passed = assess(report, level)
+            score, passed = assess(report, level, whole_body)
             if level == 0:
                 frozen(args, location, f"{run_id}-speed055", run_id, level, params, fast=True)
             if level >= 2 and not any(result["level"] == level for result in status["rounds"]):
                 frozen(args, location, f"{run_id}-no-adjustment", run_id, level, params, no_adjustment=True)
             if passed:
                 confirmation = frozen(args, location, f"{run_id}-confirmation", run_id, level, params, seed=args.eval_seed + 101)
-                _, passed = assess(confirmation, level)
+                _, passed = assess(confirmation, level, whole_body)
             if passed and level == len(LESSONS) - 1:
                 for prior_level in range(level):
                     regression = frozen(args, location, f"{run_id}-regression-{LESSONS[prior_level]}",
                                         run_id, prior_level, params, seed=args.eval_seed + 101)
-                    _, retained_skill = assess(regression, prior_level)
+                    _, retained_skill = assess(regression, prior_level, whole_body)
                     passed &= retained_skill
 
             experiment = {"run_id": run_id, "initial_run": source, "level": level,
@@ -223,7 +281,10 @@ def train(args):
                 best_score = score
                 decision = "Retained checkpoint after frozen evaluation"
             else:
+                previous_controls = {key: params.get(key) for key in CONTROL_SETTINGS}
                 params, decision = revise(report, level, params)
+                if previous_controls != {key: params.get(key) for key in CONTROL_SETTINGS}:
+                    best_score = None
             experiment.update(kept=keep, passed=passed, decision=decision)
             status["rounds"].append(experiment)
 
@@ -257,6 +318,10 @@ if __name__ == "__main__":
     parser.add_argument("series", help="Unique local series name")
     parser.add_argument("--player", type=Path, default=PLAYER)
     parser.add_argument("--initial-run")
+    parser.add_argument("--initial-level", type=int, choices=range(4), default=0)
+    parser.add_argument("--learning-rate", type=float)
+    parser.add_argument("--ramp-swing-travel", action="store_true")
+    parser.add_argument("--parameter", action="append", type=recover_parameter, default=[])
     parser.add_argument("--lanes", type=int, choices=range(1, 49), default=32)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--round-steps", type=int, default=200000)
@@ -274,4 +339,6 @@ if __name__ == "__main__":
         parser.error("Step counts and worker count must be positive")
     if not .32 <= args.walk_speed <= .65:
         parser.error("Walk speed must be within the controller's 0.32–0.65 m/s range")
+    if args.learning_rate is not None and not 0 < args.learning_rate <= .01:
+        parser.error("Learning rate must be positive and at most 0.01")
     train(args)
