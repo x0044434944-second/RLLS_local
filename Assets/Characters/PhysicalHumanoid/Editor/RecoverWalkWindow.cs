@@ -18,6 +18,8 @@ namespace Project.PhysicalHumanoid.Editor
             public int support, swing, landings, impacts, leading, swaps, chain;
             public bool correcting, turning, largeTurn, firstTurnStep, fallen;
             public bool canCompare;
+            public bool jointRecovery, hasNextFooting;
+            public float risk, rescue, counterTarget, counterActual;
             public string modelVersion;
             public float turnAngle;
             public float searchRadius, ikError, coreStrength, swingDrift, actualTravel, peakHeight;
@@ -26,7 +28,9 @@ namespace Project.PhysicalHumanoid.Editor
             public string reason, transition;
             public Vector3 center, prediction, nominal, selected, target, actual, foot, impulse;
             public Vector3 capture, launch, chestUp, chest, upperMomentum, swingMomentum, supportAnchor, fallDirection;
+            public Vector3 nextFooting;
             public Vector3[] hull, contacts, force, torque, trajectory;
+            public Vector3[] requestedForce, requestedTorque;
             public bool[] limited;
             public (Vector3 point, string reason)[] candidates;
 
@@ -57,6 +61,13 @@ namespace Project.PhysicalHumanoid.Editor
                 state = agent.Locomotion.State;
                 canCompare = agent.CanComparePreviewModels;
                 modelVersion = agent.terrain.training ? null : agent.ActivePreviewVersion;
+                jointRecovery = p.JointRecovery;
+                risk = p.Risk;
+                rescue = agent.Forces.Rescue;
+                counterTarget = agent.Balance.CounterTargetDegrees;
+                counterActual = agent.ActualCounterLean;
+                hasNextFooting = p.HasFollowingPoint;
+                nextFooting = p.FollowingPoint;
                 reason = p.Reason;
                 transition = agent.Locomotion.LastTransition;
                 center = p.Center;
@@ -93,6 +104,11 @@ namespace Project.PhysicalHumanoid.Editor
                 force = (Vector3[])agent.Forces.Force.Clone();
                 torque = (Vector3[])agent.Forces.Torque.Clone();
                 limited = (bool[])agent.Forces.Limited.Clone();
+                if (jointRecovery)
+                {
+                    requestedForce = (Vector3[])agent.Forces.RequestedForce.Clone();
+                    requestedTorque = (Vector3[])agent.Forces.RequestedTorque.Clone();
+                }
             }
         }
 
@@ -221,6 +237,7 @@ namespace Project.PhysicalHumanoid.Editor
             string turnStage = frame.largeTurn ? (frame.firstTurnStep ? "Transfer step" : "Finish turn") : "Turn step";
             string forces = string.Join("\n", Sites.Select((site, i) =>
                 $"{site}   {frame.force[i].magnitude:F1} N   {frame.torque[i].magnitude:F1} Nm" +
+                (frame.jointRecovery ? $"   Requested {frame.requestedForce[i].magnitude:F1} N / {frame.requestedTorque[i].magnitude:F1} Nm" : string.Empty) +
                 (frame.limited[i] ? "   Limited" : string.Empty)));
             details.text = $"{frame.time:F2} s   {frame.state}   {frame.transition}\n{frame.reason}" +
                 (frame.modelVersion != null ? $"\n{frame.modelVersion}" : string.Empty) +
@@ -229,6 +246,7 @@ namespace Project.PhysicalHumanoid.Editor
                 (frame.turning || frame.largeTurn ? $"\n{turnStage}   Step heading error {frame.turnAngle:F0}°" : string.Empty) +
                 $"\nEarly turn retargets {frame.earlyTurnRetargets}   Early recovery retargets {frame.earlyRecoveryRetargets}" +
                 $"\nSupport {support}   Swing {swing}   Remaining {frame.remaining:F2} s   Margin {frame.margin:F2} m" +
+                (frame.jointRecovery ? $"\nRisk {frame.risk:P0}   RFC {frame.rescue:P0}   Counter-lean {frame.counterActual:F1}° / {frame.counterTarget:F1}°" : string.Empty) +
                 (frame.swing >= 0 && frame.searchRadius > 0f
                     ? $"\nSearch radius {frame.searchRadius:F2} m   Predicted IK error {frame.ikError:F3} m" : string.Empty) +
                 (frame.coreStrength > 0f
@@ -276,6 +294,7 @@ namespace Project.PhysicalHumanoid.Editor
             Marker(frame.nominal, Color.gray, .075f);
             Marker(frame.selected, Color.cyan, .075f);
             Marker(frame.target, Color.yellow, .09f);
+            if (frame.hasNextFooting) Marker(frame.nextFooting, new Color(.45f, .9f, 1f), .08f);
             Marker(frame.foot, Color.yellow, .045f);
             Handles.DrawAAPolyLine(2f, frame.trajectory);
             if (showCandidates)

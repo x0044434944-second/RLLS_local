@@ -18,6 +18,9 @@ namespace Project.PhysicalHumanoid
         public readonly Vector3[] Force = new Vector3[4];
         public readonly Vector3[] Torque = new Vector3[4];
         public readonly bool[] Limited = new bool[4];
+        public readonly Vector3[] RequestedForce = new Vector3[4];
+        public readonly Vector3[] RequestedTorque = new Vector3[4];
+        public float Rescue { get; private set; }
         public float Boost { get; set; }
         readonly PhysicalHumanoidRig rig;
         readonly TorsoResidualController chest;
@@ -31,12 +34,16 @@ namespace Project.PhysicalHumanoid
         public void Apply(RecoverStepPlanner step, Vector3 heading, float speed, float dt, float[] action,
             RecoverForceLimit pelvisLimit, RecoverForceLimit leftLimit, RecoverForceLimit rightLimit, RecoverBodyBalance balance)
         {
-            float chestResidual = Mathf.Lerp(1f, .28f, Mathf.InverseLerp(1.1f, 4f, balance.CounterTargetDegrees));
+            Rescue = step.JointRecovery ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.13f, .69f, step.Risk)) : 0f;
+            float chestResidual = step.JointRecovery ? Mathf.Lerp(1f, .55f, Rescue) :
+                Mathf.Lerp(1f, .28f, Mathf.InverseLerp(1.1f, 4f, balance.CounterTargetDegrees));
             chest.SetRequest(action[32] * chestResidual, action[33] * chestResidual);
-            chest.Apply(dt, balance.ChestUp, balance.ChestRate);
+            chest.Apply(dt, balance.ChestUp, balance.ChestRate, Rescue);
             Force[0] = chest.AppliedForce;
             Torque[0] = chest.AppliedTorque;
-            Limited[0] = chest.Saturation > 0f || Torque[0].magnitude >= chest.maximumTorque * .98f;
+            RequestedTorque[0] = chest.RequestedTorque;
+            RequestedForce[0] = chest.RequestedForce;
+            Limited[0] = chest.Saturation > 0f;
 
             var pelvis = rig.Pelvis;
             bool supported = step.SupportMask != 0;
@@ -56,10 +63,18 @@ namespace Project.PhysicalHumanoid
             Vector3 pelvisTorque = 150f * tilt - pelvis.angularVelocity * 17f + Vector3.up * (.9f * yaw);
             Vector3 pelvisForce = speedError * (step.Correcting ? 26f : 48f) + pelvis.rotation * Residual(action, 34) * pelvisLimit.force * .55f;
             pelvisForce += balance.HipForce;
+            if (Rescue > 0f)
+            {
+                float drift = Mathf.Max(0f, -Vector3.Dot(speedError, step.FallDirection));
+                pelvisForce -= step.FallDirection * (Rescue * Mathf.Min(140f, 45f + 185f * drift));
+                pelvisTorque += Rescue * (Vector3.Cross(pelvis.rotation * Vector3.up, Vector3.up) *
+                    360f - Vector3.ProjectOnPlane(pelvis.angularVelocity, Vector3.up) * 22f);
+            }
             pelvisForce.y = Mathf.Clamp(pelvisForce.y, -pelvisLimit.force * .15f, pelvisLimit.force * .15f);
             ApplyLimit(1, supported ? pelvisForce : Vector3.zero,
                 pelvisTorque + pelvis.rotation * Residual(action, 37) * pelvisLimit.torque * .6f, pelvisLimit, dt, supported,
-                limitForceScale: 1f + Boost * .15f);
+                maxForce: Mathf.Lerp(pelvisLimit.force * (1f + Boost * .15f), 160f, Rescue),
+                maxTorque: Mathf.Lerp(pelvisLimit.torque, 240f, Rescue), forceRate: 2200f, torqueRate: 2000f);
             pelvis.AddForce(Force[1], ForceMode.Force);
             pelvis.AddTorque(Torque[1], ForceMode.Force);
 
@@ -86,9 +101,22 @@ namespace Project.PhysicalHumanoid
             axes.z += action[offset + 1] * limit.torque * .55f;
             bool supported = step.Supported(side) && step.SwingFoot != side;
             Vector3 force = foot.rotation * Residual(action, offset + 2) * limit.force * .55f;
+            float loading = step.SupportMask == 3 ? .5f : 1f;
+            float footprint = Mathf.InverseLerp(.025f, .13f, step.SupportSpan(side));
+            float ankleRescue = supported ? Rescue * loading * footprint *
+                (1f - .85f * Mathf.InverseLerp(.18f, .65f, Vector3.ProjectOnPlane(foot.velocity, Vector3.up).magnitude)) : 0f;
+            if (ankleRescue > 0f)
+            {
+                force -= step.FallDirection * (48f * ankleRescue);
+                Vector3 correction = Quaternion.Inverse(basis) * Vector3.Cross(Vector3.up, -step.FallDirection);
+                correction.y = 0f;
+                axes += correction * (60f * ankleRescue);
+            }
             force.y = Mathf.Clamp(force.y, -limit.force * .25f, limit.force * .25f);
             ApplyLimit(slot, supported ? force : Vector3.zero, supported ? basis * axes : Vector3.zero, limit, dt, supported,
-                limitTorqueScale: 1f + Boost * .125f);
+                maxForce: Mathf.Lerp(limit.force, 72f, ankleRescue),
+                maxTorque: Mathf.Lerp(limit.torque * (1f + Boost * .125f), 72f, ankleRescue),
+                forceRate: 1600f, torqueRate: 1500f);
             if (!supported) return;
 
             Vector3 localTorque = Quaternion.Inverse(basis) * Torque[slot];
@@ -100,14 +128,15 @@ namespace Project.PhysicalHumanoid
         }
 
         void ApplyLimit(int slot, Vector3 force, Vector3 torque, RecoverForceLimit limit, float dt, bool supported,
-            float limitForceScale = 1f, float limitTorqueScale = 1f)
+            float maxForce, float maxTorque, float forceRate, float torqueRate)
         {
-            float maxForce = limit.force * limitForceScale;
-            float maxTorque = limit.torque * limitTorqueScale;
+            RequestedForce[slot] = force;
+            RequestedTorque[slot] = torque;
             Limited[slot] = force.magnitude > maxForce || torque.magnitude > maxTorque;
             Force[slot] = supported ? Vector3.MoveTowards(Force[slot],
-                Vector3.ClampMagnitude(force, maxForce), limit.forceRate * dt) : Vector3.zero;
-            Torque[slot] = Vector3.MoveTowards(Torque[slot], Vector3.ClampMagnitude(torque, maxTorque), limit.torqueRate * dt);
+                Vector3.ClampMagnitude(force, maxForce), Mathf.Lerp(limit.forceRate, forceRate, Rescue) * dt) : Vector3.zero;
+            Torque[slot] = Vector3.MoveTowards(Torque[slot], Vector3.ClampMagnitude(torque, maxTorque),
+                Mathf.Lerp(limit.torqueRate, torqueRate, Rescue) * dt);
             if (!supported && slot >= 2) Torque[slot] = Vector3.zero;
         }
 
@@ -119,6 +148,9 @@ namespace Project.PhysicalHumanoid
             Array.Clear(Force, 0, Force.Length);
             Array.Clear(Torque, 0, Torque.Length);
             Array.Clear(Limited, 0, Limited.Length);
+            Array.Clear(RequestedForce, 0, RequestedForce.Length);
+            Array.Clear(RequestedTorque, 0, RequestedTorque.Length);
+            Rescue = 0f;
         }
     }
 }

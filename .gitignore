@@ -115,6 +115,8 @@ InitTestScene*.unity*
 /.codex/
 /.vscode/
 /results/
+/Assets/LocalRecover/
+/Assets/LocalRecover.meta
 **/__pycache__/
 
 # Generated validation assets and ML-Agents timing reports

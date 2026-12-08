@@ -9536,6 +9536,7 @@ MonoBehaviour:
   terrain: {fileID: 549451916}
   viewCamera: {fileID: 1110725348}
   longStridePreviewModel: {fileID: 5022602860645237092, guid: dc49b1aa16d0449b8ae5c0a9ab5cf39f, type: 3}
+  jointPreviewResource: RecoverPreview/HumanoidRecoverJoint_1000009
   previewWalkSpeed: 0.33
   pelvisLimit:
     force: 65

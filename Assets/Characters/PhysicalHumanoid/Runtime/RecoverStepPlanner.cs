@@ -14,6 +14,11 @@ namespace Project.PhysicalHumanoid
         public int PreparingFoot = -1;
         public int SupportMask, SwingFoot = -1, LastFoot = -1, Landings, RecoveryLandings;
         public float Remaining, Phase, LastLandingError, Margin;
+        public bool JointRecovery { get; set; }
+        public float Risk { get; private set; }
+        public Vector3 FallDirection { get; private set; }
+        public Vector3 FollowingPoint { get; private set; }
+        public bool HasFollowingPoint { get; private set; }
         public string Reason = "Standing";
         public bool Correcting { get; private set; }
         public bool Turning { get; private set; }
@@ -73,6 +78,7 @@ namespace Project.PhysicalHumanoid
         readonly Quaternion[] rotations = new Quaternion[16];
         readonly Vector3[] predictionAngles = new Vector3[16];
         readonly Vector3[] footSupport = new Vector3[2];
+        readonly float[] supportSpan = new float[2];
         readonly Vector3[] footingHints = new Vector3[6];
         float restingHipHeight;
         float touchdownTime;
@@ -93,15 +99,25 @@ namespace Project.PhysicalHumanoid
         bool predictiveArc;
         bool longStrideArc, raisedArc;
 
-        struct LandingPlan
+        internal const int LandingChoices = 6;
+        internal struct LandingPlan
         {
             public Vector3 point, ankle, forward, normal, capture;
-            public float time, lift, error;
-            public bool longStride, raised;
+            public float time, lift, error, score, nextFooting;
+            public bool predictive, longStride, raised;
         }
 
         LandingPlan pending;
         bool pendingPredictive;
+        readonly List<LandingPlan> landingChoices = new List<LandingPlan>(LandingChoices + 1);
+        readonly List<LandingPlan> rankedChoices = new List<LandingPlan>(LandingChoices);
+        readonly LandingPlan[] diverseChoices = new LandingPlan[LandingChoices - 1];
+        readonly float[] diverseScores = new float[LandingChoices - 1];
+        Vector3 choiceOrigin, choiceStance, choiceForward, choiceOutside;
+        internal IReadOnlyList<LandingPlan> Options => landingChoices;
+        internal int ChoiceFoot { get; private set; }
+        internal Vector3 ChoiceHeading { get; private set; }
+        internal RecoverPlanningControl PlanningAgent { get; set; }
 
         public RecoverStepPlanner(PhysicalHumanoidRig rig, RecoverTerrain terrain)
         {
@@ -112,6 +128,7 @@ namespace Project.PhysicalHumanoid
 
         public bool Supported(int foot) => (SupportMask & (1 << foot)) != 0;
         public Vector3 SupportCenter(int foot) => footSupport[foot];
+        public float SupportSpan(int foot) => supportSpan[foot];
 
         public void Sense()
         {
@@ -123,6 +140,11 @@ namespace Project.PhysicalHumanoid
             if (Contacts.Count > leftCount) SupportMask |= 2;
             footSupport[0] = ContactCenter(0, 0, leftCount);
             footSupport[1] = ContactCenter(1, leftCount, Contacts.Count);
+            if (JointRecovery)
+            {
+                supportSpan[0] = ContactSpan(0, leftCount);
+                supportSpan[1] = ContactSpan(leftCount, Contacts.Count);
+            }
 
             Center = rig.CenterOfMass;
             Velocity = Vector3.zero;
@@ -131,6 +153,18 @@ namespace Project.PhysicalHumanoid
             BuildSupportHull();
             if (stepHeading.sqrMagnitude > 0f)
                 SignedFootGap = FootGap(stepHeading);
+        }
+
+        float ContactSpan(int first, int end)
+        {
+            if (first == end) return 0f;
+            Vector3 min = Contacts[first], max = min;
+            for (int i = first + 1; i < end; i++)
+            {
+                min = Vector3.Min(min, Contacts[i]);
+                max = Vector3.Max(max, Contacts[i]);
+            }
+            return Mathf.Max(.03f, Mathf.Min(max.x - min.x, max.z - min.z) + .35f * Mathf.Max(max.x - min.x, max.z - min.z));
         }
 
         Vector3 ContactCenter(int foot, int begin, int end)
@@ -177,6 +211,11 @@ namespace Project.PhysicalHumanoid
                 Mathf.Abs(lateralError) > Mathf.Lerp(.24f, .18f, PredictiveStrength);
             riskTime = warning ? riskTime + dt : 0f;
             threatened |= riskTime >= .025f;
+            if (JointRecovery)
+            {
+                UpdateRisk(horizon, velocityError, dt);
+                threatened = allowCorrection && (threatened || Risk > .43f);
+            }
             settle = Mathf.Max(0f, settle - dt);
             retargetDelay -= dt;
 
@@ -185,6 +224,7 @@ namespace Project.PhysicalHumanoid
                 Phase = Remaining = 0f;
                 if (SupportMask == 0 || settle > 0f || (speed < .06f && !threatened && !Turning))
                 {
+                    PlanningAgent?.CancelLanding();
                     PreparingFoot = -1;
                     preparation = 0f;
                     return;
@@ -192,7 +232,7 @@ namespace Project.PhysicalHumanoid
                 int side = Supported(0) && !Supported(1) ? 1 : Supported(1) && !Supported(0) ? 0 : nextFoot;
                 if (SupportMask == 3)
                 {
-                    if (threatened && Mathf.Abs(lateralError) > .24f)
+                    if (threatened && Mathf.Abs(lateralError) > (JointRecovery ? .12f : .24f))
                         side = lateralError > 0f ? 1 : 0;
                     else if (Turning && PreparingFoot < 0 && !turnStep)
                         side = turnDirection > 0f ? 1 : 0;
@@ -200,7 +240,13 @@ namespace Project.PhysicalHumanoid
                         side = PreparingFoot;
                 }
 
-                if (SupportMask == 3 && !threatened)
+                bool awaitingChoice = PlanningAgent != null && PlanningAgent.LandingPending;
+                if (awaitingChoice && (!Supported(1 - ChoiceFoot) || Vector3.Angle(nextHeading, ChoiceHeading) > 15f))
+                {
+                    PlanningAgent.CancelLanding();
+                    awaitingChoice = false;
+                }
+                if (SupportMask == 3 && !threatened && !awaitingChoice)
                 {
                     if (PreparingFoot != side) preparation = 0f;
                     PreparingFoot = side;
@@ -219,16 +265,41 @@ namespace Project.PhysicalHumanoid
                         return;
                     }
                 }
+                Vector3 landing;
+                if (awaitingChoice)
+                {
+                    if (!PlanningAgent.TryTakeLanding(out int index)) return;
+                    side = ChoiceFoot;
+                    nextHeading = ChoiceHeading;
+                    pending = landingChoices[index];
+                    pendingPredictive = pending.predictive;
+                    landing = Selected = pending.point;
+                    Reason = "Policy landing";
+                }
+                else
+                {
+                    Nominal = NominalLanding(side, nextHeading, speed, Turning);
+                    if (!Plan(side, nextHeading, velocityError, threatened, adjustment, Turning, bodyHeading, out landing,
+                        PlanningAgent != null && PlanningAgent.LearnLanding))
+                    {
+                        PreparingFoot = -1;
+                        preparation = 0f;
+                        WaitingForFooting = PredictiveStrength > 0f && terrain.NearRaisedFooting(rig.Pelvis.position);
+                        Reason = "Waiting for reachable footing";
+                        return;
+                    }
+                    if (PlanningAgent != null && PlanningAgent.LearnLanding && landingChoices.Count > 1 &&
+                        (!JointRecovery || Risk < .88f))
+                    {
+                        PreparingFoot = ChoiceFoot = side;
+                        ChoiceHeading = nextHeading;
+                        PlanningAgent.RequestLanding();
+                        return;
+                    }
+                }
                 PreparingFoot = -1;
                 preparation = 0f;
                 var ankle = rig.bodies[FootIndex(side)].rigidbody;
-                Nominal = NominalLanding(side, nextHeading, speed, Turning);
-                if (!Plan(side, nextHeading, velocityError, threatened, adjustment, Turning, bodyHeading, out var landing))
-                {
-                    WaitingForFooting = PredictiveStrength > 0f && terrain.NearRaisedFooting(rig.Pelvis.position);
-                    Reason = "Waiting for reachable footing";
-                    return;
-                }
                 WaitingForFooting = false;
                 SwingFoot = side;
                 Correcting = threatened;
@@ -318,6 +389,24 @@ namespace Project.PhysicalHumanoid
                 return;
             }
 
+            if (JointRecovery && threatened && Risk > .5f && retargetDelay <= .045f && Remaining > .13f)
+            {
+                Vector3 stance = SupportCenter(1 - SwingFoot);
+                float error = LandingSupportError(stance, Target, Predicted);
+                if (error > .0064f && Plan(SwingFoot, nextHeading, velocityError, true, adjustment, Turning,
+                        bodyHeading, out var recovery) &&
+                    Vector3.Distance(recovery, Target) > .045f &&
+                    LandingSupportError(stance, recovery, Predicted) + .003f < error)
+                {
+                    Correcting = true;
+                    turnRetargeted |= Turning;
+                    stepHeading = nextHeading;
+                    EarlyRecoveryRetargets++;
+                    BeginArc(foot, recovery, Mathf.Clamp(Remaining, .14f, .32f), adjustment.y);
+                    return;
+                }
+            }
+
             bool earlySwing = elapsed >= .06f && Phase < .50f && Remaining > .11f;
             bool earlyRecovery = TurnWidth > 0f && threatened && !Turning && earlySwing &&
                 LandingSupportError(FootCenter(1 - SwingFoot), Target) > .0144f;
@@ -355,6 +444,28 @@ namespace Project.PhysicalHumanoid
             }
 
             SwingPosition = SampleArc(Phase);
+        }
+
+        void UpdateRisk(float horizon, Vector3 velocityError, float dt)
+        {
+            float target = 0f;
+            if (SupportMask != 0)
+            {
+                var support = SupportMask == 3 ? (footSupport[0] + footSupport[1]) * .5f :
+                    footSupport[SupportMask == 1 ? 0 : 1];
+                Vector3 planarError = Vector3.ProjectOnPlane(velocityError, Vector3.up);
+                Vector3 forecast = Center + planarError * horizon;
+                Vector3 outwards = Vector3.ProjectOnPlane(forecast - support, Vector3.up);
+                float outside = SupportDistance(forecast);
+                float outwardSpeed = Vector3.Dot(planarError, outwards.normalized);
+                float drifting = Mathf.InverseLerp(.07f, .26f, outwardSpeed);
+                target = Mathf.InverseLerp(-.025f, .045f, outside) * drifting;
+                if (outside > .02f && outwardSpeed > .12f)
+                    target = Mathf.Max(target, .32f + .48f * Mathf.InverseLerp(.02f, .07f, outside));
+                if (target > .02f) FallDirection = outwards.normalized;
+            }
+            Risk = Mathf.MoveTowards(Risk, target, dt / (target > Risk ? .025f : .26f));
+            if (Risk == 0f) FallDirection = Vector3.zero;
         }
 
         Vector3 FootCenter(int side)
@@ -443,23 +554,35 @@ namespace Project.PhysicalHumanoid
         }
 
         bool Plan(int side, Vector3 heading, Vector3 disturbance, bool recover, Vector3 adjustment,
-            bool turn, Vector3 bodyHeading, out Vector3 final)
+            bool turn, Vector3 bodyHeading, out Vector3 final, bool collect = false)
         {
             Candidates.Clear();
+            if (collect)
+            {
+                landingChoices.Clear();
+                rankedChoices.Clear();
+                for (int i = 0; i < diverseScores.Length; i++) diverseScores[i] = float.PositiveInfinity;
+                choiceOrigin = SoleCenter(side);
+                choiceStance = footSupport[1 - side];
+                choiceForward = heading;
+                choiceOutside = Vector3.Cross(Vector3.up, heading) * (side == 0 ? -1f : 1f);
+            }
             pendingPredictive = false;
             SearchRadius = 0f;
             bool nearFeature = terrain.NearRaisedFooting(rig.Pelvis.position);
             float warmup = TargetSwingTravel > 0f ? .70f : 1.4f;
             bool establishedStride = !turn && !recover && steadyIntentTime > warmup &&
                 planSpeed > .20f && Mathf.Abs(TurnAngle) < 16f && Margin < .11f;
-            bool widen = PredictiveStrength > 0f && !largeTurnActive && (nearFeature || (recover && !turn) || establishedStride ||
+            bool widen = PredictiveStrength > 0f && (!largeTurnActive || JointRecovery && recover) &&
+                (nearFeature || (recover && (!turn || JointRecovery)) || establishedStride ||
                 (turn && Mathf.Abs(TurnAngle) < 72f && Margin > .10f &&
                  Mathf.Abs(Vector3.Dot(Velocity, Vector3.Cross(Vector3.up, bodyHeading))) > .28f));
             if (widen && PlanPredictive(side, heading, disturbance, recover, adjustment, turn, bodyHeading,
-                establishedStride && !nearFeature && TargetSwingTravel > 0f))
+                establishedStride && !nearFeature && TargetSwingTravel > 0f, collect))
             {
                 pendingPredictive = true;
                 final = Selected = pending.point;
+                if (collect) SetDefaultChoice(pending);
                 Reason = recover ? "Predictive recovery landing" : turn ? "Predictive turn landing" : "Predictive landing";
                 return true;
             }
@@ -494,6 +617,8 @@ namespace Project.PhysicalHumanoid
                 Candidates.Add((landing, null));
                 float score = (landing - goal).sqrMagnitude + Mathf.Abs(landing.y - Nominal.y) * .09f;
                 if (turn) score += 1.25f * LandingSupportError(stance, landing);
+                if (collect && score <= best + .14f)
+                    ConsiderChoice(BasicLanding(side, landing, heading, recover, adjustment.y, score));
                 if (score >= best) continue;
                 best = score;
                 Selected = landing;
@@ -510,11 +635,12 @@ namespace Project.PhysicalHumanoid
             }
             Reason = turn ? "Turn step planned before landing" :
                 recover ? "Predicted support loss, adjusted landing" : "Nominal alternating step";
+            if (collect) SetDefaultChoice(BasicLanding(side, final, heading, recover, adjustment.y, best));
             return true;
         }
 
         bool PlanPredictive(int side, Vector3 heading, Vector3 disturbance, bool recover, Vector3 adjustment,
-            bool turn, Vector3 bodyHeading, bool longStride)
+            bool turn, Vector3 bodyHeading, bool longStride, bool collect)
         {
             int index = FootIndex(side);
             var ankle = rig.bodies[index].rigidbody;
@@ -608,7 +734,7 @@ namespace Project.PhysicalHumanoid
                             score -= .085f;
                         if (longStride)
                             score += 1.25f * Mathf.Pow(Mathf.Max(0f, TargetSwingTravel - travel.magnitude), 2f);
-                        if (score >= best) continue;
+                        if (score >= best && (!collect || score > best + .12f)) continue;
                         SolveLeg(index, end, predictionAngles, forward, futureHip, futureRotation, normal, true);
                         float solveError = Vector3.Distance(AnklePosition(index, predictionAngles, futureHip, futureRotation), end);
                         if (solveError > .075f || !LegTravelFits(index, predictionAngles, time) ||
@@ -625,26 +751,109 @@ namespace Project.PhysicalHumanoid
                             if (timeOffset == 0f && yawOffset == 0f) Candidates.Add((landing, "Swing clearance"));
                             continue;
                         }
-                        if (terrainAhead && !HasFollowingFooting(side, landing, heading, time)) score += .024f;
+                        bool following = !terrainAhead || HasFollowingFooting(side, landing, heading, time);
+                        if (!following) score += .024f;
                         score += .10f * solveError + .024f * requiredLift;
+                        var plan = new LandingPlan { point = landing, ankle = end, forward = forward, normal = normal,
+                            capture = capture, time = time, lift = requiredLift, error = solveError, score = score,
+                            nextFooting = following ? 1f : 0f,
+                            predictive = true, longStride = longStride, raised = raised };
+                        if (collect) ConsiderChoice(plan);
                         if (score >= best) continue;
                         best = score;
                         if (timeOffset == 0f && yawOffset == 0f) Candidates.Add((landing, null));
-                        pending = new LandingPlan { point = landing, ankle = end, forward = forward, normal = normal,
-                            capture = capture, time = time, lift = requiredLift, error = solveError,
-                            longStride = longStride, raised = raised };
+                        pending = plan;
                     }
                 }
             }
             return best < float.PositiveInfinity;
         }
 
+        LandingPlan BasicLanding(int side, Vector3 point, Vector3 heading, bool recover, float timing, float score)
+        {
+            Vector3 sole = SoleCenter(side);
+            terrain.TryFootprint(point, heading, out _, out var normal);
+            float time = Mathf.Clamp((recover ? .28f : .39f) * SwingTimeScale + (recover ? .07f * timing : 0f), .14f, .48f);
+            bool following = terrain.kind == RecoverTerrain.TerrainKind.Flat || HasFollowingFooting(side, point, heading, time);
+            return new LandingPlan {point = point, forward = heading, normal = normal, capture = Predicted,
+                time = time, lift = Mathf.Max(0f, terrain.Clearance(sole, point) - Mathf.Max(sole.y, point.y)),
+                score = score, nextFooting = following ? 1f : 0f};
+        }
+
+        internal float ChoiceSupportError(LandingPlan plan) =>
+            Mathf.Sqrt(LandingSupportError(footSupport[1 - ChoiceFoot], plan.point, plan.capture));
+
+        static bool SimilarLanding(LandingPlan a, LandingPlan b) =>
+            (a.point - b.point).sqrMagnitude < .0081f && Mathf.Abs(a.time - b.time) < .08f &&
+            Vector3.Dot(a.forward, b.forward) > .97f;
+
+        void ConsiderChoice(LandingPlan plan)
+        {
+            Vector3 travel = plan.point - choiceOrigin;
+            float stepLength = Vector3.ProjectOnPlane(travel, Vector3.up).magnitude;
+            float width = Vector3.Dot(plan.point - choiceStance, choiceOutside);
+            float lead = Vector3.Dot(travel, choiceForward);
+            float next = plan.nextFooting;
+            // Preserve the best example of each stepping strategy before filling spare slots by rule score.
+            ConsiderDiverse(0, plan, plan.score + 2.5f * LandingSupportError(choiceStance, plan.point, plan.capture));
+            ConsiderDiverse(1, plan, plan.score + .42f * stepLength);
+            ConsiderDiverse(2, plan, plan.score - .42f * Mathf.Clamp(width, 0f, .55f));
+            ConsiderDiverse(3, plan, plan.score - .40f * lead - .50f * travel.y - .08f * next);
+            ConsiderDiverse(4, plan, plan.score + .38f * plan.time - .04f * next);
+            int similar = SimilarIndex(rankedChoices, plan);
+            if (similar >= 0)
+            {
+                if (rankedChoices[similar].score <= plan.score) return;
+                rankedChoices.RemoveAt(similar);
+            }
+            int index = 0;
+            while (index < rankedChoices.Count && rankedChoices[index].score <= plan.score) index++;
+            if (index >= LandingChoices) return;
+            rankedChoices.Insert(index, plan);
+            if (rankedChoices.Count > LandingChoices) rankedChoices.RemoveAt(LandingChoices);
+        }
+
+        void ConsiderDiverse(int slot, LandingPlan plan, float result)
+        {
+            if (result >= diverseScores[slot]) return;
+            diverseScores[slot] = result;
+            diverseChoices[slot] = plan;
+        }
+
+        static int SimilarIndex(List<LandingPlan> choices, LandingPlan plan)
+        {
+            for (int i = 0; i < choices.Count; i++)
+                if (SimilarLanding(plan, choices[i])) return i;
+            return -1;
+        }
+
+        void SetDefaultChoice(LandingPlan plan)
+        {
+            landingChoices.Add(plan);
+            for (int i = 0; i < diverseScores.Length; i++)
+            {
+                if (float.IsPositiveInfinity(diverseScores[i])) continue;
+                var option = diverseChoices[i];
+                if (SimilarIndex(landingChoices, option) < 0) landingChoices.Add(option);
+            }
+            foreach (var option in rankedChoices)
+            {
+                if (landingChoices.Count == LandingChoices) break;
+                if (SimilarIndex(landingChoices, option) < 0) landingChoices.Add(option);
+            }
+        }
+
         bool HasFollowingFooting(int side, Vector3 landing, Vector3 heading, float time)
         {
             Vector3 across = Vector3.Cross(Vector3.up, heading) * (side == 0 ? .19f : -.19f);
-            return terrain.FitsFoot(landing + across + heading * Mathf.Max(.10f, planSpeed * time), heading, out var next, out _) &&
-                Mathf.Abs(next.y - landing.y) < .22f;
+            var guess = landing + across + heading * Mathf.Max(.10f, planSpeed * time);
+            if (FitsFollowingFooting(guess, landing, heading, out _)) return true;
+            return JointRecovery && (FitsFollowingFooting(guess + heading * .18f, landing, heading, out _) ||
+                FitsFollowingFooting(guess - across * .35f, landing, heading, out _));
         }
+
+        bool FitsFollowingFooting(Vector3 guess, Vector3 landing, Vector3 heading, out Vector3 next) =>
+            terrain.FitsFoot(guess, heading, out next, out _) && Mathf.Abs(next.y - landing.y) < .22f;
 
         float LandingSupportError(Vector3 stance, Vector3 landing) => LandingSupportError(stance, landing, Predicted);
 
@@ -693,6 +902,16 @@ namespace Project.PhysicalHumanoid
             from = SwingPosition = ankle.position;
             initialVelocity = Vector3.ClampMagnitude(ankle.velocity, 2f);
             Target = landing;
+            if (JointRecovery)
+            {
+                Vector3 heading = pendingPredictive ? pending.forward : stepHeading;
+                Vector3 across = Vector3.Cross(Vector3.up, heading) * (SwingFoot == 0 ? .19f : -.19f);
+                Vector3 guess = landing + across + heading * Mathf.Max(.10f, planSpeed * seconds);
+                HasFollowingPoint = FitsFollowingFooting(guess, landing, heading, out var next) ||
+                    FitsFollowingFooting(guess + heading * .18f, landing, heading, out next) ||
+                    FitsFollowingFooting(guess - across * .35f, landing, heading, out next);
+                FollowingPoint = next;
+            }
             predictiveArc = pendingPredictive;
             longStrideArc = predictiveArc && pending.longStride;
             raisedArc = predictiveArc && pending.raised;

@@ -104,6 +104,27 @@ namespace Project.PhysicalHumanoid
             return true;
         }
 
+        internal Vector2 MeasureFooting(Vector3 landing, Vector3 forward)
+        {
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            int supported = 0;
+            float deviation = 0f;
+            for (int z = -1; z <= 1; z++)
+            for (int x = -1; x <= 1; x++)
+            {
+                Vector3 probe = landing + .069f * x * right + .135f * z * forward;
+                if (!Sample(probe, out var point))
+                {
+                    deviation = Mathf.Max(deviation, .30f);
+                    continue;
+                }
+                float difference = Mathf.Abs(point.y - landing.y);
+                if (difference <= .035f) supported++;
+                deviation = Mathf.Max(deviation, difference);
+            }
+            return new Vector2(supported / 9f, Mathf.Min(deviation, .35f));
+        }
+
         public float RequiredSwingLift(Vector3 start, Vector3 landing, Vector3 heading, Vector3 velocity, float duration, bool raised)
         {
             if (kind == TerrainKind.Flat) return .09f;

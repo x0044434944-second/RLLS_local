@@ -15,18 +15,29 @@ namespace Project.PhysicalHumanoid
         public const int ActionCount = 53;
         public const int ObservationCount = 419;
         public const string Behavior = "HumanoidRecoverWalk";
+        public const string JointBehavior = "HumanoidRecoverJoint";
+        public const int JointActionCount = ActionCount + RecoverPlanningAgent.ReferenceActions;
+        public const int JointObservationCount = ObservationCount + RecoverPlanningAgent.ObservationCount + 3;
+        internal bool UsesJointPolicy { get; set; }
+        RecoverPlanningControl planning;
         public RecoverTerrain terrain;
         public Camera viewCamera;
         public NNModel longStridePreviewModel;
+        public string jointPreviewResource;
         public bool LongStridePreview { get; private set; }
         public bool CanComparePreviewModels => defaultPreviewModel != null && longStridePreviewModel != null;
+        public bool HasJointPreview => jointPreviewModel != null;
         public string ActivePreviewModelName => PreviewModel != null ? PreviewModel.name : "No model bound";
+        public float ActualCounterLean => Mathf.Asin(Mathf.Clamp(-Vector3.Dot(Balance.FallDirection,
+            rig.bodies[2].rigidbody.rotation * Vector3.up), -1f, 1f)) * Mathf.Rad2Deg;
         public string ActivePreviewVersion
         {
             get
             {
                 var model = PreviewModel;
                 if (model == null) return "No model bound";
+                if (model == jointPreviewModel) return "Joint PPO / " +
+                    jointPreviewResource.Substring(jointPreviewResource.LastIndexOf('_') + 1) + " steps";
                 if (model == longStridePreviewModel) return "Long stride / 450k";
                 if (model == defaultPreviewModel) return "Default controller / 50k";
                 return "Custom preview model";
@@ -55,12 +66,15 @@ namespace Project.PhysicalHumanoid
         public Vector3 LastImpulse { get; private set; }
         public bool Fallen { get; private set; }
         public event Action<RecoverWalkAgent> PhysicsSample;
+        internal RecoverPlanningAgent PlanningAgent { get; set; }
+        internal Vector3 CommandIntent => intent;
 
         PhysicalHumanoidRig rig;
         JointPoseController joints;
         TorsoResidualController chest;
         BehaviorParameters previewBehavior;
-        NNModel defaultPreviewModel;
+        NNModel defaultPreviewModel, jointPreviewModel;
+        static readonly string[] PreviewOptions = { "Default", "Long stride", "Joint PPO" };
         NNModel PreviewModel => previewBehavior != null ? previewBehavior.Model : null;
         GUIStyle hudHeading, hudAsset, hudNote;
         readonly float[] action = new float[ActionCount];
@@ -73,6 +87,10 @@ namespace Project.PhysicalHumanoid
         float positionReward, trackingShape, commandDifficulty, terrainScale;
         float swapRewardTotal, landingRewardTotal;
         float armSwingWeight, torsoSwayWeight, reversePractice, reverseCompletionBonus;
+        float torsoUprightWeight, rescueCost, evaluationPushMin, evaluationPushMax;
+        float maxRescue, maxCounterLean, maxPelvisForce, maxChestTorque;
+        float filteredRecoverySpeed;
+        bool pushDuringIdle;
         float chestTiltSquared, chestSwaySquared, pelvisSwaySquared, relativeSwaySquared;
         float armSwingTotal;
         int torsoSamples, armSwingSamples;
@@ -82,11 +100,14 @@ namespace Project.PhysicalHumanoid
         float episodeLimit = 15f, evaluationPushScale = 1f, terrainApproachAdvance;
         bool clearedObstacle;
         float swingTravelReward;
+        float landingFollowThrough, lastLandingTime, planningPushProbability;
         int counterSamples, actualCounterSamples, counterMotionSamples;
         RecoverCommandTrial commandTrial;
         Vector3 pushHeading;
         bool testedFallWindow, testedResumeWindow;
+        bool survivedPush, resumedAfterPush;
         bool movingAfterPush;
+        bool fixedEvaluation, reverseOnlyEvaluation, reportedFixedEpisode;
 
         public override void Initialize()
         {
@@ -96,10 +117,13 @@ namespace Project.PhysicalHumanoid
             chest = GetComponent<TorsoResidualController>();
             chest.enabled = false;
             Forces = new RecoverForces(rig, chest);
-            if (!terrain.training)
+            planning = UsesJointPolicy ? new RecoverPlanningControl(this, RequestDecision) : PlanningAgent?.Control;
+            if (!terrain.training && previewBehavior == null)
             {
                 previewBehavior = GetComponent<BehaviorParameters>();
                 defaultPreviewModel = previewBehavior.Model;
+                if (!string.IsNullOrEmpty(jointPreviewResource))
+                    jointPreviewModel = Resources.Load<NNModel>(jointPreviewResource);
             }
             int seed = RecoverTrainingLayout.Seed;
             random = new System.Random(seed + terrain.lane * 997);
@@ -120,13 +144,23 @@ namespace Project.PhysicalHumanoid
                 terrainScale = parameters.GetWithDefault("recover_terrain_scale", 1f);
                 armSwingWeight = parameters.GetWithDefault("recover_arm_swing_reward", .025f);
                 torsoSwayWeight = parameters.GetWithDefault("recover_torso_sway_cost", .03f);
+                torsoUprightWeight = parameters.GetWithDefault("recover_torso_upright_reward", .075f);
+                rescueCost = parameters.GetWithDefault("recover_emergency_rfc_cost", .004f);
                 reversePractice = parameters.GetWithDefault("recover_reverse_practice", 0f);
                 reverseCompletionBonus = parameters.GetWithDefault("recover_reverse_completion_bonus", 0f);
                 balanceCost = Mathf.Max(0f, parameters.GetWithDefault("recover_active_balance_cost", 0f));
                 episodeLimit = Mathf.Clamp(parameters.GetWithDefault("recover_episode_seconds", 15f), 15f, 35f);
                 evaluationPushScale = Mathf.Clamp(parameters.GetWithDefault("recover_eval_push_scale", 1f), .5f, 2f);
+                evaluationPushMin = parameters.GetWithDefault("recover_eval_push_min", 10f);
+                evaluationPushMax = parameters.GetWithDefault("recover_eval_push_max", 25f);
+                pushDuringIdle = parameters.GetWithDefault("recover_eval_idle_push", 0f) > .5f;
                 terrainApproachAdvance = Mathf.Clamp(parameters.GetWithDefault("recover_terrain_approach", 0f), 0f, .95f);
                 swingTravelReward = Mathf.Clamp01(parameters.GetWithDefault("recover_swing_travel_reward", 0f));
+                landingFollowThrough = Mathf.Clamp01(parameters.GetWithDefault("recover_landing_follow_through", 0f));
+                planningPushProbability = parameters.GetWithDefault("recover_planning_push_probability", -1f);
+                fixedEvaluation = RecoverTrainingLayout.Evaluation &&
+                    parameters.GetWithDefault("recover_eval_one_episode", 0f) > .5f;
+                reverseOnlyEvaluation = fixedEvaluation && parameters.GetWithDefault("recover_eval_reverse_only", 0f) > .5f;
                 SetCourse();
             }
             ResetControl();
@@ -141,21 +175,27 @@ namespace Project.PhysicalHumanoid
             if (terrain.training)
             {
                 float suggestedSpeed = RecoverTrainingLayout.Evaluation || level >= 2f ? .55f : .43f;
-                Locomotion.CruiseSpeed = Mathf.Clamp(Academy.Instance.EnvironmentParameters.GetWithDefault(
-                    "recover_walk_speed", suggestedSpeed), .32f, .65f);
+                var parameters = Academy.Instance.EnvironmentParameters;
+                var alternateSpeeds = planning != null && !RecoverTrainingLayout.Evaluation &&
+                    parameters.GetWithDefault("recover_planning_mixed_speeds", 1f) > .5f;
+                Locomotion.CruiseSpeed = alternateSpeeds ? (Range(0f, 1f) < .5f ? .33f : .55f) :
+                    Mathf.Clamp(parameters.GetWithDefault("recover_walk_speed", suggestedSpeed), .32f, .65f);
             }
+            bool advancedPreview = LongStridePreview || UsesJointPolicy && !terrain.training;
             Planner = new RecoverStepPlanner(rig, terrain)
             {
                 TurnWidth = turnStepWidth,
-                PredictiveStrength = LongStridePreview ? .73f : predictiveFootPlacement,
-                MaximumLandingRadius = LongStridePreview ? 1.50f : maximumLandingRadius,
-                TargetSwingTravel = LongStridePreview ? .46f : targetSwingTravel,
-                TerrainLift = LongStridePreview ? .80f : terrainLift
+                PredictiveStrength = advancedPreview ? .73f : predictiveFootPlacement,
+                MaximumLandingRadius = advancedPreview ? 1.50f : maximumLandingRadius,
+                TargetSwingTravel = advancedPreview ? .46f : targetSwingTravel,
+                TerrainLift = advancedPreview ? .80f : terrainLift,
+                PlanningAgent = planning,
+                JointRecovery = UsesJointPolicy
             };
             Balance = new RecoverBodyBalance(rig)
             {
-                Strength = LongStridePreview ? .40f : activeUpperBody,
-                CounterLean = LongStridePreview ? 1f : counterLean
+                Strength = advancedPreview ? .40f : activeUpperBody,
+                CounterLean = advancedPreview ? 1f : counterLean
             };
             Forces.Boost = rfcBoost;
             if (terrain.training)
@@ -181,6 +221,8 @@ namespace Project.PhysicalHumanoid
             swingErrorTotal = swingRelativeRollSquared = angularMomentumTotal = stanceSlipTotal = limitedSamples = 0f;
             swingSamples = balanceSamples = 0;
             counterSamples = actualCounterSamples = counterMotionSamples = 0;
+            maxRescue = maxCounterLean = maxPelvisForce = maxChestTorque = 0f;
+            filteredRecoverySpeed = 0f;
             highestTread = 0;
             clearedObstacle = false;
             Forces.Reset();
@@ -190,13 +232,19 @@ namespace Project.PhysicalHumanoid
             Clock = fallTime = nextCommand = episodeDistance = 0f;
             pushAt = RecoverTrainingLayout.Evaluation ? Range(.85f, 1.35f) :
                 level >= 2f ? Range(1.25f, 5.1f) : Range(.90f, 2.3f);
+            if (planning != null && !RecoverTrainingLayout.Evaluation && planningPushProbability >= 0f)
+                pushAt = Range(0f, 1f) < planningPushProbability ?
+                    Range(UsesJointPolicy ? 1.1f : 3.4f, 8f) : float.PositiveInfinity;
+            lastLandingTime = -1f;
             recoveriesAtPush = 0;
             pushHeading = Vector3.zero;
             pushClock = -1f;
             Impacts = 0;
             Fallen = false;
             testedFallWindow = testedResumeWindow = false;
+            survivedPush = resumedAfterPush = false;
             LastImpulse = Vector3.zero;
+            planning?.ResetPlanning();
         }
 
         void SetCourse()
@@ -211,7 +259,7 @@ namespace Project.PhysicalHumanoid
             }
 
             RecoverTerrain.TerrainKind kind = RecoverTerrain.TerrainKind.Flat;
-            if (level >= 3f && random.NextDouble() < .74)
+            if (level >= 3f && random.NextDouble() < (UsesJointPolicy || PlanningAgent == null ? .74 : .50))
                 kind = random.Next(2) == 0 ? RecoverTerrain.TerrainKind.Obstacle : RecoverTerrain.TerrainKind.Stairs;
             float minimumRise = .075f * terrainScale;
             float maximumRise = .145f * terrainScale;
@@ -225,7 +273,8 @@ namespace Project.PhysicalHumanoid
             if (terrain == null || terrain.training || viewCamera == null) return;
             if (ReadKeyboard)
             {
-                if (Input.GetKeyDown(KeyCode.F8)) ToggleLongStridePreview();
+                if (Input.GetKeyDown(KeyCode.F8) && CanComparePreviewModels)
+                    SelectPreviewModel((PreviewModelIndex + 1) % (HasJointPreview ? 3 : 2));
                 float x = (Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f);
                 float z = (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f);
                 SetPreviewMove(new Vector2(x, z), viewCamera.transform.forward);
@@ -237,14 +286,46 @@ namespace Project.PhysicalHumanoid
             if (Input.GetKeyDown(KeyCode.R)) ResetControl();
         }
 
-        public bool ToggleLongStridePreview()
+        public int PreviewModelIndex => UsesJointPolicy ? 2 : LongStridePreview ? 1 : 0;
+        public bool ToggleLongStridePreview() => CanComparePreviewModels && SelectPreviewModel(LongStridePreview ? 0 : 1);
+
+        public bool SelectPreviewModel(int index)
         {
-            if (!CanComparePreviewModels) return false;
-            LongStridePreview = !LongStridePreview;
-            SetModel(Behavior, LongStridePreview ? longStridePreviewModel : defaultPreviewModel, InferenceDevice.CPU);
-            ResetControl();
+            if (previewBehavior == null || index < 0 || index >= PreviewOptions.Length) return false;
+            NNModel model = index == 2 ? jointPreviewModel : index == 1 ? longStridePreviewModel : defaultPreviewModel;
+            if (model == null) return false;
+            if (index == PreviewModelIndex) return true;
+            bool useJoint = index == 2;
+            LongStridePreview = index == 1;
+            if (useJoint != UsesJointPolicy)
+            {
+                // Agent rebuilds its actuators and vector sensor on re-enable.
+                enabled = false;
+                ConfigurePolicy(useJoint, model, BehaviorType.InferenceOnly);
+                enabled = true;
+            }
+            else
+            {
+                SetModel(Behavior, model, InferenceDevice.CPU);
+                ResetControl();
+            }
             RequestDecision();
             return true;
+        }
+
+        internal void ConfigurePolicy(bool useJoint, NNModel model, BehaviorType type)
+        {
+            UsesJointPolicy = useJoint;
+            var behavior = GetComponent<BehaviorParameters>();
+            behavior.BehaviorName = useJoint ? JointBehavior : Behavior;
+            behavior.BrainParameters.VectorObservationSize = useJoint ? JointObservationCount : ObservationCount;
+            behavior.BrainParameters.ActionSpec = useJoint
+                ? new ActionSpec(JointActionCount, new[] { RecoverStepPlanner.LandingChoices })
+                : ActionSpec.MakeContinuous(ActionCount);
+            behavior.Model = model;
+            behavior.BehaviorType = type;
+            behavior.InferenceDevice = InferenceDevice.CPU;
+            GetComponent<DecisionRequester>().TakeActionsBetweenDecisions = !useJoint;
         }
 
         void OnGUI()
@@ -269,9 +350,20 @@ namespace Project.PhysicalHumanoid
                 GUILayout.Label("Longer steps, higher terrain clearance and stronger trunk counter-lean. Experimental U-turns.", hudNote);
             else if (model != null && model == defaultPreviewModel)
                 GUILayout.Label("Default WASD controller with shorter steps and active trunk balance.", hudNote);
+            else if (UsesJointPolicy)
+                GUILayout.Label("Jointly trained foot placement, trunk balance and stronger recovery forces.", hudNote);
+            int selection = PreviewModelIndex;
+            if (HasJointPreview)
+                selection = GUILayout.Toolbar(selection, PreviewOptions);
             if (CanComparePreviewModels) GUILayout.Label("F8  Switch model and reset walker", hudNote);
+            if (UsesJointPolicy)
+            {
+                GUILayout.Label($"Recover {Planner.Risk:P0}   RFC {Forces.Rescue:P0}   Counter-lean {ActualCounterLean:F1}°", hudNote);
+                GUILayout.Label($"Chest {Forces.Torque[0].magnitude:F0} N·m   Pelvis {Forces.Force[1].magnitude:F0} N", hudNote);
+            }
             GUILayout.EndVertical();
             GUILayout.EndArea();
+            if (selection != PreviewModelIndex) SelectPreviewModel(selection);
         }
 
         public void SetPreviewMove(Vector2 move, Vector3 forward)
@@ -305,9 +397,18 @@ namespace Project.PhysicalHumanoid
                 Planner.Landings, allowCorrection && Planner.TurnWidth > 0f, Planner.UsesLongStride);
             float speed = Locomotion.Speed * (Planner.Correcting ? .62f : 1f);
             if (Planner.WaitingForFooting) speed *= .58f;
+            if (UsesJointPolicy)
+            {
+                if (Locomotion.LargeTurn && (Planner.Risk > .35f || Planner.SupportMask == 0))
+                    speed = Mathf.Min(speed, .45f * Locomotion.CruiseSpeed);
+                filteredRecoverySpeed = Mathf.MoveTowards(filteredRecoverySpeed, speed,
+                    dt * (speed < filteredRecoverySpeed ? 3f : 1.15f));
+                speed = filteredRecoverySpeed;
+            }
             Planner.Tick(Locomotion.Heading, Locomotion.MoveIntent, speed, dt,
                 new Vector3(action[50], action[52], action[51]), allowCorrection, Locomotion.LargeTurn);
-            Balance.Update(Planner, Locomotion.Heading, speed, dt, Locomotion.LargeTurn);
+            Balance.Update(Planner, Locomotion.Heading, speed, dt, Locomotion.LargeTurn,
+                planning != null ? planning.ReferenceOffset : Vector3.zero);
             Planner.WritePose(reference, Locomotion.Heading, speed);
             Balance.WritePose(reference, Locomotion.Heading);
             bool elevatedCourseSwing = Planner.UsesPredictiveArc && terrain.NearRaisedFooting(rig.Pelvis.position);
@@ -317,8 +418,16 @@ namespace Project.PhysicalHumanoid
                     ? Mathf.Lerp(.65f, 1f, RecoverTerrain.SwingLiftPulse(Planner.Phase))
                     : RecoverTerrain.SwingLiftPulse(Planner.Phase)) : 0f;
             joints.SetActions(jointAction, reference, trackSwing ? RecoverStepPlanner.FootIndex(Planner.SwingFoot) : -1,
-                1f - .75f * referenceWeight, Mathf.Lerp(1f, .42f, Mathf.InverseLerp(1.1f, 5f, Balance.CounterTargetDegrees)));
+                1f - .75f * referenceWeight, Mathf.Lerp(1f, UsesJointPolicy ? .60f : .42f,
+                    Mathf.InverseLerp(1.1f, 5f, Balance.CounterTargetDegrees)));
             Forces.Apply(Planner, Locomotion.Heading, speed, dt, action, pelvisLimit, leftLimit, rightLimit, Balance);
+            if (UsesJointPolicy)
+            {
+                maxRescue = Mathf.Max(maxRescue, Forces.Rescue);
+                maxPelvisForce = Mathf.Max(maxPelvisForce, Forces.Force[1].magnitude);
+                maxChestTorque = Mathf.Max(maxChestTorque, Forces.Torque[0].magnitude);
+                if (Planner.Risk > .18f) maxCounterLean = Mathf.Max(maxCounterLean, ActualCounterLean);
+            }
             PhysicsSample?.Invoke(this);
 
             bool bodyContact = rig.bodies[0].contact.IsGrounded || rig.bodies[2].contact.IsGrounded ||
@@ -337,14 +446,21 @@ namespace Project.PhysicalHumanoid
         {
             if (!terrain.training || level < 1f) return null;
             bool evaluation = RecoverTrainingLayout.Evaluation;
+            if (reverseOnlyEvaluation)
+            {
+                var trialRandom = new System.Random(RecoverTrainingLayout.Seed + terrain.lane * 997);
+                float change = 1f + 1.8f * (float)trialRandom.NextDouble();
+                return new RecoverCommandTrial(RecoverCommandTrial.Kind.Reverse, change, 1f, 1f);
+            }
             bool useTrial = evaluation ? level == 1f : level == 1f ||
-                terrain.kind == RecoverTerrain.TerrainKind.Flat && random.NextDouble() < .30;
+                terrain.kind == RecoverTerrain.TerrainKind.Flat && random.NextDouble() < (planning != null ? .85 : .30);
             if (!useTrial) return null;
 
             bool rehearseBasics = !evaluation && level == 1f && commandDifficulty < .8f &&
                 random.NextDouble() < .55;
             int choice = evaluation ? terrain.lane % 8 : random.Next(rehearseBasics ? 3 : 8);
-            if (!evaluation && level == 1f && reversePractice > 0f && random.NextDouble() < reversePractice)
+            if (!evaluation && (level == 1f || planning != null) && reversePractice > 0f &&
+                random.NextDouble() < reversePractice)
                 choice = (int)RecoverCommandTrial.Kind.Reverse;
             float changeAt = evaluation ? 1.15f + (terrain.lane % 3) * .18f : Range(.9f, 2.1f);
             float side = evaluation ? terrain.lane % 2 == 0 ? -1f : 1f : random.Next(2) == 0 ? -1f : 1f;
@@ -355,6 +471,7 @@ namespace Project.PhysicalHumanoid
         void AdvanceTrainingCommand()
         {
             if (commandTrial != null) intent = commandTrial.Intent(Clock);
+            else if (pushDuringIdle) intent = Vector3.zero;
             else if (Clock >= nextCommand)
             {
                 bool steadyPushTrial = level >= 2f && (pushAt < 90f || pushClock >= 0f && Clock - pushClock < 5f);
@@ -378,7 +495,7 @@ namespace Project.PhysicalHumanoid
             if (RecoverTrainingLayout.Evaluation || random.NextDouble() < .8)
             {
                 Vector3 direction = Quaternion.AngleAxis(Range(0f, 360f), Vector3.up) * Vector3.forward;
-                float impulse = RecoverTrainingLayout.Evaluation ? evaluationPushScale * Range(10f, 25f) :
+                float impulse = RecoverTrainingLayout.Evaluation ? evaluationPushScale * Range(evaluationPushMin, evaluationPushMax) :
                     pushScale * Range(6f, level >= 3f ? 36f : 23f);
                 Push(direction * impulse);
             }
@@ -407,7 +524,19 @@ namespace Project.PhysicalHumanoid
             if (!terrain.training) return;
             ReportPush(true);
             RecordEpisode(true);
-            AddReward(-1f);
+            AddTrainingReward(-1f);
+            FinishTrainingEpisode();
+        }
+
+        void AddTrainingReward(float reward)
+        {
+            if (PlanningAgent != null) PlanningAgent.AddReward(reward);
+            else AddReward(reward);
+        }
+
+        void FinishTrainingEpisode()
+        {
+            PlanningAgent?.EndEpisode();
             EndEpisode();
         }
 
@@ -419,8 +548,9 @@ namespace Project.PhysicalHumanoid
             float since = Clock - pushClock;
             if (!testedFallWindow && (failed || since >= 3f))
             {
+                survivedPush = !failed;
                 stats.Add(prefix + "NoFall3s", failed ? 0f : 1f);
-                if (!failed && level >= 2f) AddReward(.04f);
+                if (!failed && level >= 2f) AddTrainingReward(.04f);
                 testedFallWindow = true;
             }
             if (!testedResumeWindow && (failed || since >= 5f))
@@ -429,8 +559,9 @@ namespace Project.PhysicalHumanoid
                 if (movingAfterPush)
                 {
                     bool resumed = !failed && forward >= .55f;
+                    resumedAfterPush = resumed;
                     stats.Add(prefix + "Resume5s", resumed ? 1f : 0f);
-                    if (resumed && level >= 2f) AddReward(.03f);
+                    if (resumed && level >= 2f) AddTrainingReward(.03f);
                 }
                 stats.Add(prefix + "ProtectiveAfterPush", Planner.RecoveryLandings - recoveriesAtPush);
                 testedResumeWindow = true;
@@ -483,7 +614,10 @@ namespace Project.PhysicalHumanoid
                     reward += .08f * Mathf.Exp(-25f * planarVelocity.sqrMagnitude);
                 if (commandTrial.Observe(Clock, dt, intent, rig.Pelvis.position,
                     rig.Pelvis.transform.forward, planarVelocity, Planner.SupportMask != 0))
-                    AddReward(.04f + (commandTrial.Scenario == RecoverCommandTrial.Kind.Reverse ? reverseCompletionBonus : 0f));
+                    AddTrainingReward(.04f + (commandTrial.Scenario == RecoverCommandTrial.Kind.Reverse ? reverseCompletionBonus : 0f));
+                if (planning != null && commandTrial.Completed && commandTrial.Scenario == RecoverCommandTrial.Kind.Reverse &&
+                    Clock - commandTrial.TargetStartsAt - commandTrial.CompletionTime < 3f)
+                    reward += .14f * Mathf.Clamp01(Vector3.Dot(planarVelocity, intent) / Mathf.Max(.1f, Locomotion.CruiseSpeed));
             }
             for (int side = 0; side < 2; side++)
             {
@@ -491,19 +625,29 @@ namespace Project.PhysicalHumanoid
                 var foot = rig.bodies[RecoverStepPlanner.FootIndex(side)].rigidbody;
                 reward -= .13f * Mathf.Clamp01(Vector3.ProjectOnPlane(foot.velocity, Vector3.up).magnitude);
             }
-            reward -= rfcCost * (Forces.Torque[0].magnitude / Mathf.Max(1f, chest.maximumTorque) +
+            if (landingFollowThrough > 0f && lastLandingTime >= 0f && Clock - lastLandingTime < .52f &&
+                Planner.SupportMask != 0 && Locomotion.Speed > .10f)
+            {
+                float stable = 1f - Mathf.Clamp01(Mathf.Max(0f, Planner.Margin) / .16f);
+                float moving = Mathf.Clamp01(Vector3.Dot(planarVelocity, Locomotion.MoveIntent) /
+                    Mathf.Max(.15f, Locomotion.CruiseSpeed));
+                reward += landingFollowThrough * stable * moving;
+            }
+            reward -= (UsesJointPolicy ? Mathf.Lerp(rfcCost, rescueCost, Forces.Rescue) : rfcCost) *
+                (Forces.Torque[0].magnitude / Mathf.Max(1f, chest.maximumTorque) +
                 Usage(1, pelvisLimit) + Usage(2, leftLimit) + Usage(3, rightLimit));
-            AddReward(reward * dt);
+            AddTrainingReward(reward * dt);
             if (Planner.Landings != lastRewardedLanding)
             {
                 lastRewardedLanding = Planner.Landings;
+                lastLandingTime = Clock;
                 if (terrain.kind == RecoverTerrain.TerrainKind.Stairs)
                 {
                     int tread = terrain.TreadAt(Planner.Actual);
                     if (tread > highestTread)
                     {
                         highestTread = tread;
-                        if (level >= 3f) AddReward(.04f);
+                        if (level >= 3f) AddTrainingReward(.04f + .25f * landingFollowThrough);
                     }
                 }
                 float swapReward = positionReward * Planner.LastSwapQuality;
@@ -515,9 +659,16 @@ namespace Project.PhysicalHumanoid
                     float quality = Mathf.Clamp01(1f - Mathf.Abs(travel - Planner.TargetSwingTravel) / .20f);
                     landingReward += swingTravelReward * quality * Mathf.Lerp(.35f, 1f, Planner.LastSwapQuality);
                 }
+                if (landingFollowThrough > 0f)
+                {
+                    float footprint = terrain.kind == RecoverTerrain.TerrainKind.Flat ? 1f :
+                        terrain.MeasureFooting(Planner.Actual, Locomotion.Heading).x;
+                    float accuracy = 1f - Mathf.Clamp01(Planner.LastLandingError / .16f);
+                    landingReward += .16f * landingFollowThrough * accuracy * footprint;
+                }
                 swapRewardTotal += swapReward;
                 landingRewardTotal += landingReward;
-                AddReward(swapReward + landingReward);
+                AddTrainingReward(swapReward + landingReward);
             }
             ReportPush(false);
 
@@ -526,18 +677,18 @@ namespace Project.PhysicalHumanoid
                 terrain.BeyondObstacle(Planner.SupportCenter(0)) && terrain.BeyondObstacle(Planner.SupportCenter(1)))
             {
                 clearedObstacle = true;
-                if (level >= 3f) AddReward(.08f);
+                if (level >= 3f) AddTrainingReward(.08f + .4f * landingFollowThrough);
             }
             if (terrain.kind != RecoverTerrain.TerrainKind.Flat && progress > episodeDistance)
             {
-                AddReward(.075f * Mathf.Min(progress - episodeDistance, .1f));
+                AddTrainingReward(.075f * Mathf.Min(progress - episodeDistance, .1f));
                 episodeDistance = progress;
             }
             if (Clock < episodeLimit && progress < 6f) return;
             // Keep the full post-impact evaluation window on short successful traversals.
             if (pushClock >= 0f && Clock - pushClock < 5f && Clock < episodeLimit) return;
             RecordEpisode(false);
-            EndEpisode();
+            FinishTrainingEpisode();
         }
 
         float RewardBalance()
@@ -546,7 +697,7 @@ namespace Project.PhysicalHumanoid
             Vector3 chestSway = Vector3.ProjectOnPlane(thorax.angularVelocity, Vector3.up);
             Vector3 pelvisSway = Vector3.ProjectOnPlane(rig.Pelvis.angularVelocity, Vector3.up);
             float tilt = Vector3.Angle(thorax.rotation * Vector3.up, Vector3.up);
-            if (!Planner.Correcting)
+            if (!Planner.Correcting && (!UsesJointPolicy || Planner.Risk < .18f))
             {
                 chestTiltSquared += tilt * tilt;
                 chestSwaySquared += chestSway.sqrMagnitude;
@@ -559,12 +710,29 @@ namespace Project.PhysicalHumanoid
             float tiltCost = Mathf.InverseLerp(turning ? 14f : 7f, 26f, tilt);
             float motionCost = Mathf.InverseLerp(turning ? .9f : .45f, 2.5f, chestSway.magnitude);
             float torsoCost = torsoSwayWeight * (.45f * tiltCost + .55f * motionCost);
-            if (Planner.Correcting) return -.2f * torsoCost;
-            if (turning || Planner.SwingFoot < 0 || Locomotion.Speed < .12f) return -torsoCost;
+            float posture = -torsoCost;
+            float armWeight = armSwingWeight;
+            if (UsesJointPolicy)
+            {
+                float risk = Mathf.InverseLerp(.13f, .65f, Planner.Risk);
+                float spineTilt = Vector3.Angle(rig.bodies[1].rigidbody.rotation * Vector3.up, Vector3.up);
+                float leanAllowance = terrain.kind == RecoverTerrain.TerrainKind.Stairs &&
+                    terrain.NearRaisedFooting(rig.Pelvis.position) ? 5f : 0f;
+                float upright = 1f - Mathf.InverseLerp(3f + leanAllowance, 18f + leanAllowance, .7f * tilt + .3f * spineTilt);
+                float alive = Locomotion.State == RecoverLocomotion.Mode.Idle ? 1f :
+                    Mathf.InverseLerp(.07f, .25f, Vector3.Dot(Planner.Velocity, Locomotion.Heading));
+                float following = Mathf.Max(0f, Vector3.Dot(-Planner.FallDirection,
+                    Vector3.ProjectOnPlane(thorax.rotation * Vector3.up, Vector3.up)));
+                posture = (1f - risk) * (torsoUprightWeight * upright * alive - torsoCost) +
+                    risk * .045f * Mathf.InverseLerp(.02f, .17f, following);
+                armWeight *= (1f - risk) * (turning ? .35f : 1f);
+            }
+            else if (Planner.Correcting) return -.2f * torsoCost;
+            if (!UsesJointPolicy && turning || Planner.SwingFoot < 0 || Locomotion.Speed < .12f) return posture;
 
             Vector3 bodyForward = Vector3.ProjectOnPlane(rig.Pelvis.rotation * Vector3.forward, Vector3.up).normalized;
             float legLead = Vector3.Dot(rig.bodies[11].rigidbody.position - rig.bodies[14].rigidbody.position, bodyForward);
-            if (Mathf.Abs(legLead) < .04f) return -torsoCost;
+            if (Mathf.Abs(legLead) < .04f) return posture;
             Vector3 chestForward = thorax.rotation * Vector3.forward;
             Vector3 leftArm = rig.bodies[5].rigidbody.position - rig.bodies[4].rigidbody.position;
             Vector3 rightArm = rig.bodies[8].rigidbody.position - rig.bodies[7].rigidbody.position;
@@ -579,12 +747,53 @@ namespace Project.PhysicalHumanoid
             float neutralError = desired * desired;
             float actualError = error * error;
             float coordination = (neutralError - actualError) / (.16f + neutralError + actualError);
-            return armSwingWeight * coordination - torsoCost;
+            return armWeight * coordination + posture;
         }
 
         void RecordEpisode(bool fell)
         {
             var stats = Academy.Instance.StatsRecorder;
+            if (fixedEvaluation && !reportedFixedEpisode)
+            {
+                reportedFixedEpisode = true;
+                string first = "Recover/FirstEpisode/" + terrain.lane + "/";
+                stats.Add(first + "Fell", fell ? 1f : 0f);
+                stats.Add(first + "Terrain", (int)terrain.kind);
+                if (commandTrial != null)
+                {
+                    stats.Add(first + "Passed", commandTrial.Completed && !fell ? 1f : 0f);
+                    stats.Add(first + "PostCommandFall", commandTrial.Completed && fell ? 1f : 0f);
+                }
+                if (terrain.kind == RecoverTerrain.TerrainKind.Obstacle)
+                    stats.Add(first + "ClearedObstacle", clearedObstacle ? 1f : 0f);
+                if (terrain.kind == RecoverTerrain.TerrainKind.Stairs)
+                {
+                    stats.Add(first + "HighestTread", highestTread);
+                    stats.Add(first + "TopTread", highestTread == terrain.steps.Length ? 1f : 0f);
+                }
+                if (Planner.Landings > 0)
+                    stats.Add(first + "SwingTravel", Planner.ActualTravelTotal / Planner.Landings);
+                if (planning != null)
+                {
+                    stats.Add(first + "LandingDecisions", planning.LandingDecisions);
+                    stats.Add(first + "ChangedLandings", planning.ChangedLandings);
+                }
+                if (UsesJointPolicy)
+                {
+                    stats.Add(first + "PeakRescue", maxRescue);
+                    stats.Add(first + "PeakPelvisForce", maxPelvisForce);
+                    stats.Add(first + "PeakChestTorque", maxChestTorque);
+                    stats.Add(first + "PeakCounterLean", maxCounterLean);
+                    if (torsoSamples > 0) stats.Add(first + "ChestTiltRms", Mathf.Sqrt(chestTiltSquared / torsoSamples));
+                    if (armSwingSamples > 0) stats.Add(first + "ArmSwingQuality", armSwingTotal / armSwingSamples);
+                    stats.Add(first + "Impacts", Impacts);
+                }
+                if (pushClock >= 0f)
+                {
+                    stats.Add(first + "NoFall3s", survivedPush ? 1f : 0f);
+                    if (movingAfterPush) stats.Add(first + "Resume5s", resumedAfterPush ? 1f : 0f);
+                }
+            }
             stats.Add("Recover/Fall", fell ? 1f : 0f);
             string prefix = "Recover/" + terrain.kind + "/";
             stats.Add(prefix + "Duration", Clock);
@@ -689,12 +898,23 @@ namespace Project.PhysicalHumanoid
                 action[i] = PhysicalHumanoidRig.Finite(value) ? Mathf.Clamp(value, -1f, 1f) : 0f;
             }
             Array.Copy(action, jointAction, jointAction.Length);
+            if (UsesJointPolicy) planning.ReadActions(received, ActionCount, new Vector3(7f, 5f, 9f));
+        }
+
+        public override void WriteDiscreteActionMask(IDiscreteActionMask mask)
+        {
+            if (UsesJointPolicy) planning.WriteMask(mask);
         }
 
         public override void Heuristic(in ActionBuffers buffers)
         {
             var continuous = buffers.ContinuousActions;
             for (int i = 0; i < continuous.Length; i++) continuous[i] = 0f;
+            if (UsesJointPolicy)
+            {
+                var discrete = buffers.DiscreteActions;
+                discrete[0] = 0;
+            }
         }
 
         public override void CollectObservations(VectorSensor sensor)
@@ -742,6 +962,13 @@ namespace Project.PhysicalHumanoid
                 bool hit = terrain.Sample(point, out var surface);
                 sensor.AddObservation(hit ? surface.y - point.y : 0f);
                 sensor.AddObservation(hit);
+            }
+            if (UsesJointPolicy)
+            {
+                sensor.AddObservation(Planner.Risk);
+                sensor.AddObservation(Planner.SupportSpan(0) * 5f);
+                sensor.AddObservation(Planner.SupportSpan(1) * 5f);
+                planning.CollectObservations(sensor);
             }
         }
     }

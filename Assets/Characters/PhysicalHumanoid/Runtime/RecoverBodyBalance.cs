@@ -24,7 +24,8 @@ namespace Project.PhysicalHumanoid
 
         public RecoverBodyBalance(PhysicalHumanoidRig rig) => this.rig = rig;
 
-        public void Update(RecoverStepPlanner step, Vector3 heading, float speed, float dt, bool largeTurn)
+        public void Update(RecoverStepPlanner step, Vector3 heading, float speed, float dt, bool largeTurn,
+            Vector3 referenceOffset = default)
         {
             movingFoot = step.SwingFoot >= 0 ? step.SwingFoot : step.PreparingFoot;
             AngularMomentum = UpperMomentum = SwingMomentum = Vector3.zero;
@@ -53,7 +54,7 @@ namespace Project.PhysicalHumanoid
             float inwardError = Mathf.Max(0f, side * (lateral + .13f * inbound) - Mathf.Lerp(.08f, .16f, transfer));
             SwingSideError = inwardError;
             float demand = Mathf.Max(0f, inwardError - .045f);
-            float authority = Strength * (largeTurn ? .22f : 1f);
+            float authority = Strength * (largeTurn && !step.JointRecovery ? .22f : 1f);
             HipForce = supported ? -right * (side * Mathf.Min(22f, 110f * demand) * authority * (1f - transfer)) : Vector3.zero;
 
             Vector3 stanceUp = rig.Pelvis.rotation * Vector3.up;
@@ -117,11 +118,35 @@ namespace Project.PhysicalHumanoid
                 rollOffset -= response * .8f * pelvisRoll;
                 pitchOffset -= response * .55f * pelvisPitch;
             }
+            pitchOffset += referenceOffset.x;
+            rollOffset += referenceOffset.z;
+            if (step.JointRecovery)
+            {
+                float risk = step.Risk;
+                float response = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.10f, .70f, risk));
+                Vector3 direction = step.FallDirection;
+                Vector3 opposite = (Vector3.up - direction *
+                    Mathf.Tan(Mathf.Lerp(4f, 16f, response) * Mathf.Deg2Rad)).normalized;
+                float targetRoll = Vector3.SignedAngle(Vector3.up, Vector3.ProjectOnPlane(opposite, heading), heading);
+                float targetPitch = Vector3.SignedAngle(Vector3.up, Vector3.ProjectOnPlane(opposite, right), right);
+                rollOffset = Mathf.Clamp(Mathf.Lerp(rollOffset, targetRoll + .3f * referenceOffset.z, response), -16f, 16f);
+                pitchOffset = Mathf.Clamp(Mathf.Lerp(pitchOffset, targetPitch + .3f * referenceOffset.x, response), -12f, 12f);
+                float reaction = 1f - Mathf.Exp(-dt / Mathf.Lerp(.09f, .038f, response));
+                roll = Mathf.Lerp(roll, rollOffset, reaction);
+                pitch = Mathf.Lerp(pitch, pitchOffset, reaction);
+                turn = Mathf.Lerp(turn, (largeTurn ? .3f : 1f) * (authority * turnGoal + referenceOffset.y), filter);
+                FallDirection = direction;
+                CounterTargetDegrees = response * Vector2.Distance(new Vector2(rollOffset, pitchOffset), Vector2.zero);
+                ChestUp = Quaternion.AngleAxis(roll, heading) * Quaternion.AngleAxis(pitch, right) * Vector3.up;
+                ChestRate = Vector3.ClampMagnitude(Vector3.Cross(previousUp, ChestUp) / dt, 3f);
+                previousUp = ChestUp;
+                return;
+            }
             roll = Mathf.Lerp(roll, Mathf.Clamp(rollOffset, -12f, 12f), filter);
             pitch = Mathf.Lerp(pitch, Mathf.Clamp(pitchOffset, -10f, 10f), filter);
-            turn = Mathf.Lerp(turn, authority * turnGoal, filter);
-            ChestUp = Vector3.Slerp(previousUp, Quaternion.AngleAxis(authority * rollGoal, heading) *
-                Quaternion.AngleAxis(authority * pitchGoal, right) * Vector3.up, filter);
+            turn = Mathf.Lerp(turn, authority * turnGoal + referenceOffset.y, filter);
+            ChestUp = Vector3.Slerp(previousUp, Quaternion.AngleAxis(authority * rollGoal + referenceOffset.z, heading) *
+                Quaternion.AngleAxis(authority * pitchGoal + referenceOffset.x, right) * Vector3.up, filter);
             ChestRate = Vector3.ClampMagnitude(Vector3.Cross(previousUp, ChestUp) / dt, 1.2f);
             previousUp = ChestUp;
         }

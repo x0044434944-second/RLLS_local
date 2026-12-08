@@ -1,0 +1,50 @@
+behaviors:
+  HumanoidRecoverJoint:
+    trainer_type: ppo
+    hyperparameters:
+      batch_size: 1024
+      buffer_size: 16384
+      learning_rate: 0.0003
+      learning_rate_schedule: constant
+      beta: 0.010
+      epsilon: 0.2
+      lambd: 0.95
+      num_epoch: 3
+    network_settings:
+      normalize: true
+      hidden_units: 256
+      num_layers: 3
+    reward_signals:
+      extrinsic:
+        gamma: 0.995
+        strength: 1.0
+    max_steps: 200000
+    time_horizon: 192
+    summary_freq: 10000
+    checkpoint_interval: 50000
+    keep_checkpoints: 8
+environment_parameters:
+  recover_level: 3.0
+  recover_predictive_steps: 0.73
+  recover_active_upper_body: 0.40
+  recover_counter_lean: 1.0
+  recover_landing_radius: 1.50
+  recover_target_swing_travel: 0.46
+  recover_swing_travel_reward: 0.10
+  recover_active_balance_cost: 0.021
+  recover_torso_upright_reward: 0.075
+  recover_arm_swing_reward: 0.055
+  recover_rfc_cost: 0.009
+  recover_emergency_rfc_cost: 0.004
+  recover_terrain_lift: 0.80
+  recover_terrain_approach: 0.55
+  recover_episode_seconds: 19.0
+  recover_reverse_practice: 0.42
+  recover_reverse_completion_bonus: 0.10
+  recover_planning_mixed_speeds: 1.0
+  recover_learn_landing: 1.0
+  recover_learn_reference: 1.0
+  recover_landing_follow_through: 0.14
+  recover_push_scale: 1.0
+  recover_terrain_scale: 0.78
+  recover_planning_push_probability: 0.37

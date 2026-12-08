@@ -1,4 +1,7 @@
 using System;
+using Unity.Barracuda;
+using Unity.MLAgents.Actuators;
+using Unity.MLAgents.Policies;
 using UnityEngine;
 
 namespace Project.PhysicalHumanoid
@@ -7,6 +10,8 @@ namespace Project.PhysicalHumanoid
     public sealed class RecoverTrainingLayout : MonoBehaviour
     {
         public RecoverWalkAgent template;
+        public NNModel frozenPlanningWalker;
+        public bool jointTraining;
         public const int DefaultLanes = 16;
         public static bool Evaluation { get; private set; }
         public static bool WithoutPush { get; private set; }
@@ -38,8 +43,43 @@ namespace Project.PhysicalHumanoid
                 actor.name = "Recover Walker " + lane;
                 actor.terrain = terrain;
                 actor.transform.position = terrain.transform.position + Vector3.back * 1.4f;
+                ConfigurePolicies(actor);
             }
+            ConfigurePolicies(template);
             staging.SetActive(true);
+        }
+
+        void ConfigurePolicies(RecoverWalkAgent walker)
+        {
+            if (!jointTraining)
+            {
+                if (frozenPlanningWalker != null) EnablePlanning(walker);
+                return;
+            }
+
+            walker.ConfigurePolicy(true, null, BehaviorType.Default);
+        }
+
+        void EnablePlanning(RecoverWalkAgent walker)
+        {
+            var lower = walker.GetComponent<BehaviorParameters>();
+            lower.Model = frozenPlanningWalker;
+            lower.BehaviorType = BehaviorType.InferenceOnly;
+            lower.InferenceDevice = InferenceDevice.CPU;
+
+            var host = new GameObject("Recover planning policy");
+            host.SetActive(false);
+            host.transform.SetParent(walker.transform, false);
+            var behavior = host.AddComponent<BehaviorParameters>();
+            behavior.BehaviorName = RecoverPlanningAgent.Behavior;
+            behavior.BrainParameters.VectorObservationSize = RecoverPlanningAgent.ObservationCount;
+            behavior.BrainParameters.NumStackedVectorObservations = 1;
+            behavior.BrainParameters.ActionSpec = new ActionSpec(RecoverPlanningAgent.ReferenceActions,
+                new[] { RecoverStepPlanner.LandingChoices });
+            var planner = host.AddComponent<RecoverPlanningAgent>();
+            walker.PlanningAgent = planner;
+            planner.Walker = walker;
+            host.SetActive(true);
         }
 
         static int ReadInt(string[] args, string name, int fallback)

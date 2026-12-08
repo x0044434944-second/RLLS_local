@@ -18,6 +18,7 @@ namespace Project.PhysicalHumanoid.Editor
         public const string PreviewScene = "Assets/Scenes/RL/RecoverWalkPreview.unity";
         public const string ModelPath = HumanoidBuilder.Root + "/Models/HumanoidRecoverWalk.onnx";
         public const string LongStrideModelPath = HumanoidBuilder.Root + "/Models/HumanoidRecoverWalk_LongStride450k.onnx";
+        public const string JointPreviewResource = "RecoverPreview/HumanoidRecoverJoint_1000009";
 
         [MenuItem("Tools/RL Humanoid/Recover/Build Scenes")]
         public static void BuildScenes()
@@ -49,6 +50,51 @@ namespace Project.PhysicalHumanoid.Editor
             if (report.summary.result != BuildResult.Succeeded)
                 throw new InvalidOperationException("Recover training build failed: " + report.summary.result);
             Debug.Log("Recover training player: " + path);
+        }
+
+        [MenuItem("Tools/RL Humanoid/Recover/Build Planning Training Player")]
+        public static void BuildPlanningPlayer() => BuildPlanningPlayer(".mlagents/builds/recover-planning/RecoverPlanning.exe");
+
+        public static void BuildPlanningV2Player() =>
+            BuildPlanningPlayer(".mlagents/builds/recover-planning-v2/RecoverPlanningV2.exe");
+
+        [MenuItem("Tools/RL Humanoid/Recover/Build Joint Training Player")]
+        public static void BuildJointPlayer() =>
+            BuildPlanningPlayer(".mlagents/builds/recover-joint/RecoverJoint.exe", true);
+
+        static void BuildPlanningPlayer(string targetPath, bool joint = false)
+        {
+            const string copy = "Assets/Scenes/RL/RecoverPlanningBuild.unity";
+            if (File.Exists(copy)) throw new InvalidOperationException("Build scene already exists at " + copy);
+            string path = Path.GetFullPath(targetPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var model = joint ? null : AssetDatabase.LoadAssetAtPath<NNModel>(LongStrideModelPath);
+            if (!joint && model == null) throw new InvalidOperationException("The 450k walker model is required.");
+            var source = EditorSceneManager.OpenScene(TrainingScene, OpenSceneMode.Single);
+            var layout = UnityEngine.Object.FindObjectOfType<RecoverTrainingLayout>();
+            layout.frozenPlanningWalker = model;
+            layout.jointTraining = joint;
+            try
+            {
+                if (!EditorSceneManager.SaveScene(source, copy, true))
+                    throw new InvalidOperationException("Could not save the planning build scene.");
+                var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+                {
+                    scenes = new[] { copy },
+                    locationPathName = path,
+                    target = BuildTarget.StandaloneWindows64,
+                    options = BuildOptions.None
+                });
+                if (report.summary.result != BuildResult.Succeeded)
+                    throw new InvalidOperationException("Recover planning build failed: " + report.summary.result);
+                Debug.Log("Recover planning player: " + path);
+            }
+            finally
+            {
+                layout.frozenPlanningWalker = null;
+                layout.jointTraining = false;
+                AssetDatabase.DeleteAsset(copy);
+            }
         }
 
         static void BuildScene(string path, bool training)
@@ -122,6 +168,7 @@ namespace Project.PhysicalHumanoid.Editor
                         agent.predictiveFootPlacement = .55f;
                         agent.activeUpperBody = .22f;
                         agent.longStridePreviewModel = AssetDatabase.LoadAssetAtPath<NNModel>(LongStrideModelPath);
+                        agent.jointPreviewResource = JointPreviewResource;
                     }
                     actor.AddComponent<DecisionRequester>().DecisionPeriod = 5;
                     if (training)
